@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import {
 Navigate,
 NavLink,
@@ -11,20 +11,18 @@ useLocation,
 import { useAuth } from "./context/AuthContext";
 import NotificationBell from "./NotificationBell.jsx";
 
-import Home from "./Home";
-import Login from "./Login";
-import Register from "./Register";
-import Request from "./Request";
-import Orders from "./Orders";
-import Community from "./Community";
-import Help from "./Help";
-import Settings from "./Settings";
-
-
-import AdminDashboard from "./AdminDashboard/AdminDashboard";
-import AdminOrders from "./AdminDashboard/AdminOrders";
-import AdminOrderDetails from "./AdminDashboard/AdminOrderDetails";
-import AdminSettings from "./AdminDashboard/AdminSettings";
+const Home = lazy(() => import("./Home.jsx"));
+const Login = lazy(() => import("./Login.jsx"));
+const Register = lazy(() => import("./Register.jsx"));
+const Request = lazy(() => import("./Request.jsx"));
+const Orders = lazy(() => import("./Orders.jsx"));
+const Community = lazy(() => import("./Community.jsx"));
+const Help = lazy(() => import("./Help.jsx"));
+const Settings = lazy(() => import("./Settings.jsx"));
+const AdminDashboard = lazy(() => import("./AdminDashboard/AdminDashboard.jsx"));
+const AdminOrders = lazy(() => import("./AdminDashboard/AdminOrders.jsx"));
+const AdminOrderDetails = lazy(() => import("./AdminDashboard/AdminOrderDetails.jsx"));
+const AdminSettings = lazy(() => import("./AdminDashboard/AdminSettings.jsx"));
 
 import "./index.css";
 
@@ -275,12 +273,12 @@ return ( <div className="app-shell">
   <div className="topbar-actions">
     <NotificationBell />
 
-    <div className="topbar-account">
+      <NavLink to="/settings" className="topbar-account" aria-label="Open account settings">
       <div className="topbar-avatar">
         {firstName.charAt(0).toUpperCase()}
       </div>
       <span>{firstName}</span>
-    </div>
+      </NavLink>
   </div>
 </header>
 
@@ -343,16 +341,6 @@ return ( <div className="app-shell">
     >
       <span>?</span>
       <small>Help</small>
-    </NavLink>
-
-    <NavLink
-      to="/settings"
-      className={({ isActive }) =>
-        isActive ? "active" : ""
-      }
-    >
-      <span>⚙</span>
-      <small>Settings</small>
     </NavLink>
 
   </nav>
@@ -763,7 +751,9 @@ APP ROUTES
 ========================================================= */
 
 export default function NitumeApp() {
-return ( <Routes>
+return (
+  <Suspense fallback={<LoadingScreen />}>
+    <Routes>
 
 
   {/* PUBLIC CUSTOMER AREA */}
@@ -778,6 +768,11 @@ return ( <Routes>
     <Route
       path="/community"
       element={<Community />}
+    />
+
+    <Route
+      path="/request"
+      element={<Request />}
     />
 
     <Route
@@ -797,11 +792,6 @@ return ( <Routes>
 
     {/* CUSTOMER PROTECTED AREA */}
     <Route element={<ProtectedRoute />}>
-
-      <Route
-        path="/request"
-        element={<Request />}
-      />
 
       <Route
         path="/orders"
@@ -866,8 +856,7 @@ return ( <Routes>
     element={<NotFound />}
   />
 
-</Routes>
-
-
+    </Routes>
+  </Suspense>
 );
 }

@@ -83,21 +83,33 @@ export default function Home() {
       {/* HERO */}
       <section className="hero">
         <div className="hero-copy">
-          <div className="eyebrow">
-            RUAKA · GATHIGI ESTATE
+          <div className="hero-copy-content">
+            <div className="eyebrow">
+              RUAKA · GATHIGI ESTATE
+            </div>
+
+            <h1>
+              Need a hand?
+              <br />
+              Just request it.
+            </h1>
+
+            <p>
+              Shopping, errands and deliveries around your
+              neighbourhood. Tell us what you need, and
+              we&apos;ll handle the running.
+            </p>
           </div>
 
-          <h1>
-            Need a hand?
-            <br />
-            Just request it.
-          </h1>
-
-          <p>
-            Shopping, errands and deliveries around your
-            neighbourhood. Tell us what you need, and
-            we&apos;ll handle the running.
-          </p>
+          <img
+            className="hero-grocery-art"
+            src="/nitume-grocery-hero.svg"
+            alt=""
+            aria-hidden="true"
+            width="480"
+            height="410"
+            fetchPriority="high"
+          />
 
           <div className="hero-actions">
             <Link to="/request" className="btn btn-primary">
@@ -299,6 +311,17 @@ export default function Home() {
             Make a request
           </Link>
         </div>
+      </section>
+
+      <section className="home-support-strip">
+        <div>
+          <span className="eyebrow">HERE WHEN YOU NEED US</span>
+          <h2>Have a question before you request?</h2>
+          <p>Our local support team can help with orders, payments and service areas.</p>
+        </div>
+        <Link to="/help" className="btn btn-secondary">
+          Visit customer support <span aria-hidden="true">↗</span>
+        </Link>
       </section>
 
       {/* SERVICE REMINDER */}

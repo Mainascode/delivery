@@ -1,7 +1,7 @@
 
 /* ==========================================
    NITUME — APP-NATIVE NOTIFICATION TOAST
-   Responsive, purple, animated
+   Responsive, warm NITUME palette, animated
    ========================================== */
 
 .nitume-toast-region {
@@ -15,9 +15,9 @@
 }
 
 .nitume-toast {
-  --nitume-purple: #8b5cf6;
-  --nitume-lilac: #c4b5fd;
-  --nitume-muted: #c8bddb;
+  --nitume-coral: #e9785b;
+  --nitume-yellow: #f5c957;
+  --nitume-muted: #d9cec0;
 
   position: relative;
   display: flex;
@@ -29,11 +29,11 @@
   background:
     radial-gradient(
       circle at 0% 0%,
-      rgba(139, 92, 246, 0.22),
+      rgba(233, 120, 91, 0.2),
       transparent 48%
     ),
-    linear-gradient(145deg, #211532 0%, #171020 100%);
-  border: 1px solid rgba(196, 181, 253, 0.22);
+    linear-gradient(145deg, #3a2e24 0%, #292119 100%);
+  border: 1px solid rgba(245, 201, 87, 0.24);
   border-radius: 23px;
   box-shadow:
     0 24px 65px rgba(12, 5, 24, 0.32),
@@ -52,11 +52,11 @@
   width: 3px;
   background: linear-gradient(
     180deg,
-    #d8b4fe,
-    #8b5cf6 50%,
-    #6d28d9
+    #f5c957,
+    #e9785b 50%,
+    #b44931
   );
-  box-shadow: 0 0 20px rgba(167, 139, 250, 0.6);
+  box-shadow: 0 0 20px rgba(109, 157, 120, 0.6);
 }
 
 .nitume-toast-icon {
@@ -67,11 +67,11 @@
   height: 48px;
   place-items: center;
   overflow: hidden;
-  border: 1px solid rgba(221, 214, 254, 0.24);
+  border: 1px solid rgba(255, 243, 204, 0.3);
   border-radius: 16px;
-  background: linear-gradient(145deg, #8b5cf6, #6d28d9);
+  background: linear-gradient(145deg, #e9785b, #b44931);
   box-shadow:
-    0 7px 18px rgba(109, 40, 217, 0.32),
+    0 7px 18px rgba(180, 73, 49, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.2);
   font-size: 23px;
 }
@@ -106,7 +106,7 @@
 
 .nitume-toast-content:focus-visible,
 .nitume-toast-close:focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #f5c957;
   outline-offset: 4px;
   border-radius: 6px;
 }
@@ -116,7 +116,7 @@
   align-items: center;
   gap: 7px;
   margin: 1px 0 8px;
-  color: #c4b5fd;
+  color: #f5c957;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.5px;
@@ -127,13 +127,13 @@
   height: 7px;
   flex: 0 0 7px;
   border-radius: 50%;
-  background: #a78bfa;
-  box-shadow: 0 0 10px rgba(167, 139, 250, 0.75);
+  background: #f5c957;
+  box-shadow: 0 0 10px rgba(109, 157, 120, 0.75);
 }
 
 .nitume-toast-time {
   margin-left: auto;
-  color: #9b8caf;
+  color: #d9cec0;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.8px;
@@ -152,7 +152,7 @@
 
 .nitume-toast-message {
   display: block;
-  color: #d2c8e0;
+  color: #e8ded2;
   font-size: 13px;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -164,7 +164,7 @@
   gap: 6px;
   align-self: flex-start;
   margin-top: 12px;
-  color: #c4b5fd;
+  color: #f5c957;
   font-size: 12px;
   font-weight: 750;
   transition: gap 180ms ease, color 180ms ease;
@@ -172,7 +172,7 @@
 
 .nitume-toast-content:hover .nitume-toast-action {
   gap: 10px;
-  color: #ede9fe;
+  color: #fffdf8;
 }
 
 .nitume-toast-close {
@@ -183,7 +183,7 @@
   place-items: center;
   margin: -5px -4px 0 0;
   padding: 0;
-  color: #b9a9cd;
+  color: #d9cec0;
   background: rgba(255, 255, 255, 0.055);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
@@ -198,7 +198,7 @@
 
 .nitume-toast-close:hover {
   color: #fff;
-  background: rgba(139, 92, 246, 0.25);
+  background: rgba(233, 120, 91, 0.25);
   transform: scale(1.05);
 }
 
@@ -209,16 +209,16 @@
   left: 0;
   height: 3px;
   overflow: hidden;
-  background: rgba(196, 181, 253, 0.12);
+  background: rgba(245, 201, 87, 0.16);
 }
 
 .nitume-toast-progress span {
   display: block;
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, #7c3aed, #c4b5fd);
+  background: linear-gradient(90deg, #e9785b, #f5c957);
   transform-origin: left center;
-  animation: nitume-toast-countdown 1.5ms linear forwards;
+  animation: nitume-toast-countdown 6.5s linear forwards;
 }
 
 /* Entry and progress animations */

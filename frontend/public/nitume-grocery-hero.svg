@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 410" fill="none">
+  <defs>
+    <linearGradient id="basket" x1="135" x2="350" y1="250" y2="390" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F5C957"/>
+      <stop offset="1" stop-color="#D89B45"/>
+    </linearGradient>
+    <linearGradient id="milk" x1="329" x2="399" y1="64" y2="195" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFDF8"/>
+      <stop offset="1" stop-color="#E8F1E6"/>
+    </linearGradient>
+    <linearGradient id="avocado" x1="280" x2="354" y1="154" y2="264" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9EBF83"/>
+      <stop offset="1" stop-color="#477B54"/>
+    </linearGradient>
+  </defs>
+
+  <ellipse cx="242" cy="376" rx="173" ry="19" fill="#6E6258" opacity=".12"/>
+
+  <!-- leafy greens -->
+  <g stroke="#477B54" stroke-linecap="round" stroke-width="3">
+    <path d="M173 250C109 207 107 148 121 102c45 18 83 64 69 129" fill="#6D9D78"/>
+    <path d="M165 239c-16-44-28-78-40-117M155 211l-34-28M162 228l17-47"/>
+    <path d="M205 244c-16-72 15-123 49-151 26 40 31 98-20 150" fill="#83AD7C"/>
+    <path d="M210 228c14-43 26-77 43-117M221 198l-24-32M217 215l34-31"/>
+    <path d="M236 250c5-69 48-109 88-124 14 47 1 103-59 138" fill="#6D9D78"/>
+    <path d="M246 238c26-36 48-65 75-94M263 214l-6-39M254 229l40-16"/>
+  </g>
+
+  <!-- milk carton -->
+  <g transform="rotate(7 366 126)">
+    <path d="M333 82 354 56h31l20 27v108h-72z" fill="url(#milk)" stroke="#D6C8B6" stroke-width="3" stroke-linejoin="round"/>
+    <path d="m354 56 7 27h44l-20-27z" fill="#F5C957"/>
+    <path d="M333 83h72" stroke="#D6C8B6" stroke-width="3"/>
+    <path d="M350 124h39M350 135h31" stroke="#6D9D78" stroke-linecap="round" stroke-width="5"/>
+    <path d="M358 155c4-8 12-8 16 0-2 10-14 10-16 0Z" fill="#E9785B"/>
+  </g>
+
+  <!-- loaf of bread -->
+  <g transform="rotate(-12 263 107)">
+    <path d="M203 128c-11-32 5-63 39-71 33-9 69 8 80 39 7 20 1 38-15 47l-87 24c-9-10-14-23-17-39Z" fill="#E7B76A" stroke="#C78E4B" stroke-width="3"/>
+    <path d="m238 76 10 23M265 69l10 23M290 78l8 20" stroke="#FFF0C8" stroke-linecap="round" stroke-width="7"/>
+  </g>
+
+  <!-- tomato -->
+  <g>
+    <path d="M112 202c-3-25 17-47 42-47 24 0 43 20 43 44 0 28-21 50-48 50-25 0-41-20-37-47Z" fill="#E9785B"/>
+    <path d="m153 160 5-18 9 12 15-8-3 16 18 3-15 10" fill="#477B54" stroke="#477B54" stroke-linejoin="round" stroke-width="5"/>
+    <path d="M130 192c5-11 14-17 23-19" stroke="#F8A183" stroke-linecap="round" stroke-width="5"/>
+  </g>
+
+  <!-- avocado -->
+  <g transform="rotate(16 308 204)">
+    <path d="M309 146c-27 0-50 44-49 76 1 32 20 52 48 52 29 0 48-21 48-52 0-32-21-76-47-76Z" fill="url(#avocado)" stroke="#477B54" stroke-width="3"/>
+    <ellipse cx="309" cy="222" rx="17" ry="21" fill="#D89B45"/>
+    <ellipse cx="304" cy="215" rx="5" ry="7" fill="#F2C67A" opacity=".7"/>
+  </g>
+
+  <!-- citrus -->
+  <g transform="rotate(-18 409 250)">
+    <path d="M384 251c0-19 13-31 29-31 18 0 32 13 32 31 0 17-14 30-31 30-18 0-30-13-30-30Z" fill="#F5C957"/>
+    <path d="M410 222c2-8 7-12 14-13" stroke="#6D9D78" stroke-linecap="round" stroke-width="5"/>
+    <path d="M395 246c5-7 12-10 19-10" stroke="#FFE597" stroke-linecap="round" stroke-width="4"/>
+  </g>
+
+  <!-- basket handle and woven basket -->
+  <path d="M119 252c2-12 13-21 26-21h192c13 0 24 9 26 21l-18 113c-2 13-13 22-26 22H162c-13 0-24-9-26-22l-17-113Z" fill="url(#basket)" stroke="#B97C3D" stroke-width="4"/>
+  <path d="m130 271 217 0M134 299h208M138 328h201M144 356h188" stroke="#F9D986" stroke-linecap="round" stroke-width="8" opacity=".9"/>
+  <path d="m167 238 12 143M219 233l5 153M272 233l-3 153M324 238l-12 143" stroke="#C88F49" stroke-linecap="round" stroke-width="5" opacity=".65"/>
+</svg>

@@ -1,8 +1,6 @@
 
-import React, {
-  createContext,
+import {
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -11,8 +9,7 @@ import React, {
 
 import { useAuth } from "./AuthContext";
 import { auth } from "../services/firebase";
-
-const NotificationContext = createContext(null);
+import { NotificationContext } from "./NotificationContextStore";
 
 const API_URL =
   import.meta.env.VITE_API_URL ||
@@ -50,8 +47,11 @@ export function NotificationProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
 
   const [notifications, setNotifications] = useState([]);
+  const [notificationsUid, setNotificationsUid] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [settledUid, setSettledUid] = useState(null);
   const [error, setError] = useState("");
+  const [errorUid, setErrorUid] = useState(null);
 
   // Prevent overlapping requests for the same account.
   const inFlightRef = useRef(null);
@@ -61,7 +61,10 @@ export function NotificationProvider({ children }) {
 
     if (!uid) {
       setNotifications([]);
+      setNotificationsUid(null);
+      setSettledUid(null);
       setError("");
+      setErrorUid(null);
       return Promise.resolve();
     }
 
@@ -104,7 +107,9 @@ export function NotificationProvider({ children }) {
         if (auth.currentUser?.uid !== uid) return;
 
         setNotifications(data.notifications || []);
+        setNotificationsUid(uid);
         setError("");
+        setErrorUid(null);
       } catch (err) {
         if (auth.currentUser?.uid === uid) {
           console.warn(
@@ -113,10 +118,15 @@ export function NotificationProvider({ children }) {
           );
 
           setError(err.message);
+          setErrorUid(uid);
         }
       } finally {
         if (inFlightRef.current?.promise === request) {
           inFlightRef.current = null;
+        }
+
+        if (auth.currentUser?.uid === uid) {
+          setSettledUid(uid);
         }
 
         setLoading(false);
@@ -133,16 +143,13 @@ export function NotificationProvider({ children }) {
 
   // Load immediately after authentication and refresh periodically.
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || !user?.uid) return;
 
-    if (!user?.uid) {
-      setNotifications([]);
-      setError("");
-      setLoading(false);
-      return;
+    async function initialLoad() {
+      await fetchNotifications();
     }
 
-    fetchNotifications();
+    initialLoad();
 
     const refreshNotifications = () => {
       if (document.visibilityState === "visible") {
@@ -260,29 +267,37 @@ export function NotificationProvider({ children }) {
     }
   }, []);
 
+  const visibleNotifications = useMemo(
+    () => notificationsUid === user?.uid ? notifications : [],
+    [notifications, notificationsUid, user?.uid]
+  );
+  const visibleLoading = Boolean(user?.uid) &&
+    (loading || settledUid !== user.uid);
+  const visibleError = errorUid === user?.uid ? error : "";
+
   const unreadCount = useMemo(
     () =>
-      notifications.filter(
+      visibleNotifications.filter(
         (notification) => !notification.read
       ).length,
-    [notifications]
+    [visibleNotifications]
   );
 
   const value = useMemo(
     () => ({
-      notifications,
+      notifications: visibleNotifications,
       unreadCount,
-      loading,
-      error,
+      loading: visibleLoading,
+      error: visibleError,
       fetchNotifications,
       markAsRead,
       markAllAsRead,
     }),
     [
-      notifications,
+      visibleNotifications,
       unreadCount,
-      loading,
-      error,
+      visibleLoading,
+      visibleError,
       fetchNotifications,
       markAsRead,
       markAllAsRead,
@@ -296,14 +311,5 @@ export function NotificationProvider({ children }) {
   );
 }
 
-export function useNotifications() {
-  const context = useContext(NotificationContext);
-
-  if (!context) {
-    throw new Error(
-      "useNotifications must be used inside NotificationProvider"
-    );
-  }
-
-  return context;
-}
+// Keep the existing context import path available to current consumers.
+export { useNotifications } from "./useNotifications";

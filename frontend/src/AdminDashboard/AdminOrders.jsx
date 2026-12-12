@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 
@@ -97,7 +97,11 @@ export default function AdminOrders() {
   }, []);
 
   useEffect(() => {
-    loadOrders();
+    async function initialLoad() {
+      await loadOrders();
+    }
+
+    initialLoad();
   }, [loadOrders]);
 
   function shortOrder(order) {

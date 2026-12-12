@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import {
   createUserWithEmailAndPassword,
@@ -27,6 +27,30 @@ function normalizeKenyanPhone(phone) {
 
 export default function Register({ onLogin }) {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  function continueAfterRegistration(role) {
+    if (role === "ADMIN") {
+      navigate("/operator", { replace: true });
+      return;
+    }
+
+    const from = location.state?.from;
+    if (typeof from === "string" || from?.pathname) {
+      const destination = typeof from === "string"
+        ? from
+        : `${from.pathname}${from.search || ""}${from.hash || ""}`;
+      navigate(destination, {
+        replace: true,
+        state: location.state?.orderDraft
+          ? { orderDraft: location.state.orderDraft }
+          : undefined,
+      });
+      return;
+    }
+
+    navigate("/", { replace: true });
+  }
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -115,10 +139,7 @@ export default function Register({ onLogin }) {
         onLogin(registeredProfile?.role || "CUSTOMER");
       }
 
-      navigate(
-        registeredProfile?.role === "ADMIN" ? "/operator" : "/",
-        { replace: true }
-      );
+      continueAfterRegistration(registeredProfile?.role);
     } catch (err) {
       console.error("Registration error:", err);
 
@@ -197,10 +218,7 @@ export default function Register({ onLogin }) {
         onLogin(registeredProfile.role || "CUSTOMER");
       }
 
-      navigate(
-        registeredProfile.role === "ADMIN" ? "/operator" : "/",
-        { replace: true }
-      );
+      continueAfterRegistration(registeredProfile.role);
     } catch (err) {
       console.error("Google registration error:", err);
 
@@ -432,7 +450,7 @@ export default function Register({ onLogin }) {
 
         <div className="auth-note">
           Already have an account?{" "}
-          <Link to="/login" className="text-link">
+          <Link to="/login" state={location.state} className="text-link">
             Sign in
           </Link>
         </div>

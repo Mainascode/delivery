@@ -1,4 +1,3 @@
-import React from "react";
 import {
   SUPPORT_DISPLAY_PHONE,
   SUPPORT_TEL,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../services/api";
 
@@ -180,6 +180,12 @@ async function loadOrder() {
   setLoading(true);
   setError("");
 
+  if (!id) {
+    setError("No order ID was provided.");
+    setLoading(false);
+    return;
+  }
+
   try {
     // Our current backend exposes:
     // GET /api/orders/:id
@@ -203,12 +209,7 @@ async function loadOrder() {
   }
 }
 
-if (id) {
-  loadOrder();
-} else {
-  setLoading(false);
-  setError("No order ID was provided.");
-}
+loadOrder();
 
 return () => {
   mounted = false;

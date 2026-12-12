@@ -45,11 +45,16 @@ export default function Login({ onLogin }) {
 
     const from = location.state?.from;
 
-    if (from?.pathname) {
-      navigate(
-        `${from.pathname}${from.search || ""}${from.hash || ""}`,
-        { replace: true }
-      );
+    if (typeof from === "string" || from?.pathname) {
+      const destination = typeof from === "string"
+        ? from
+        : `${from.pathname}${from.search || ""}${from.hash || ""}`;
+      navigate(destination, {
+        replace: true,
+        state: location.state?.orderDraft
+          ? { orderDraft: location.state.orderDraft }
+          : undefined,
+      });
       return;
     }
 
@@ -300,7 +305,7 @@ export default function Login({ onLogin }) {
 
         <div className="auth-note">
           Don't have an account?{" "}
-          <Link to="/signup" className="text-link">
+          <Link to="/signup" state={location.state} className="text-link">
             Create one
           </Link>
         </div>

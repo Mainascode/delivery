@@ -21,6 +21,7 @@ const getNotificationIcon = (type = "") => {
 
 export default function ForegroundNotifications() {
   const { user } = useAuth();
+  const userId = user?.uid;
   const { fetchNotifications } = useNotifications();
   const navigate = useNavigate();
 
@@ -29,10 +30,7 @@ export default function ForegroundNotifications() {
   const sequenceRef = useRef(0);
 
   useEffect(() => {
-    if (!user) {
-      setToast(null);
-      return undefined;
-    }
+    if (!user) return undefined;
 
     let active = true;
     let unsubscribe = () => {};
@@ -61,6 +59,8 @@ export default function ForegroundNotifications() {
 
           setToast({
             id,
+            userId,
+            userSession: user,
             title,
             body,
             type,
@@ -97,7 +97,7 @@ export default function ForegroundNotifications() {
       unsubscribe();
       clearTimeout(timerRef.current);
     };
-  }, [user?.uid, fetchNotifications]);
+  }, [user, userId, fetchNotifications]);
 
   const dismissToast = () => {
     clearTimeout(timerRef.current);
@@ -112,7 +112,7 @@ export default function ForegroundNotifications() {
     navigate(url);
   };
 
-  if (!toast) return null;
+  if (!toast || toast.userId !== userId || toast.userSession !== user) return null;
 
   return (
     <div className="nitume-toast-region" aria-live="polite" aria-atomic="true">

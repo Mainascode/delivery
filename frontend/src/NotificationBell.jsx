@@ -1,5 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  FaBell,
+  FaBox,
+  FaCheck,
+  FaCircleCheck,
+  FaMoneyBillWave,
+  FaRotate,
+  FaTruck,
+  FaXmark,
+} from "react-icons/fa6";
 import { useNotifications } from "./context/NotificationContext.jsx";
 
 export default function NotificationBell() {
@@ -64,8 +74,8 @@ export default function NotificationBell() {
         aria-label="Notifications"
         aria-expanded={open}
       >
-        <span className="notification-icon">
-          🔔
+        <span className="notification-icon" aria-hidden="true">
+          <FaBell />
         </span>
 
         {unreadCount > 0 && (
@@ -106,8 +116,8 @@ export default function NotificationBell() {
               </div>
             ) : notifications.length === 0 ? (
               <div className="notification-empty">
-                <div className="notification-empty-icon">
-                  🔔
+                <div className="notification-empty-icon" aria-hidden="true">
+                  <FaBell />
                 </div>
 
                 <strong>No notifications</strong>
@@ -171,28 +181,28 @@ export default function NotificationBell() {
 function getNotificationIcon(type) {
   switch (type) {
     case "ORDER_CREATED":
-      return "";
+      return <FaBox />;
 
     case "ORDER_ACCEPTED":
-      return "";
+      return <FaCheck />;
 
     case "ORDER_UPDATED":
-      return "";
+      return <FaRotate />;
 
     case "PRICE_CONFIRMED":
-      return "";
+      return <FaMoneyBillWave />;
 
     case "READY_FOR_DELIVERY":
-      return "";
+      return <FaTruck />;
 
     case "DELIVERED":
-      return "";
+      return <FaCircleCheck />;
 
     case "CANCELLED":
-      return "";
+      return <FaXmark />;
 
     default:
-      return "🔔";
+      return <FaBell />;
   }
 }
 

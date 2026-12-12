@@ -75,6 +75,7 @@ async function registerNotificationToken(token) {
 
 export default function NotificationPermission() {
   const { user, profile, loading: authLoading } = useAuth();
+  const userId = user?.uid;
 
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
@@ -82,11 +83,13 @@ export default function NotificationPermission() {
   const automaticSyncUser = useRef(null);
 
   const accountEnabled = profile?.notificationsEnabled === true;
-  const effectiveAccountEnabled = preferenceOverride ?? accountEnabled;
+  const activePreferenceOverride = preferenceOverride?.uid === userId
+    ? preferenceOverride.enabled
+    : null;
+  const effectiveAccountEnabled = activePreferenceOverride ?? accountEnabled;
   const busy = status === "enabling" || status === "disabling";
 
   useEffect(() => {
-    setPreferenceOverride(null);
     automaticSyncUser.current = null;
   }, [user?.uid]);
 
@@ -94,12 +97,12 @@ export default function NotificationPermission() {
   // is enabled and browser permission has already been granted.
   // This never opens a browser permission prompt.
   useEffect(() => {
-    if (authLoading || !user || !effectiveAccountEnabled) return;
+    if (authLoading || !userId || !effectiveAccountEnabled) return;
     if (typeof Notification === "undefined") return;
     if (Notification.permission !== "granted") return;
-    if (automaticSyncUser.current === user.uid) return;
+    if (automaticSyncUser.current === userId) return;
 
-    automaticSyncUser.current = user.uid;
+    automaticSyncUser.current = userId;
     let cancelled = false;
 
     async function syncToken() {
@@ -131,7 +134,7 @@ export default function NotificationPermission() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, user, effectiveAccountEnabled]);
+  }, [authLoading, userId, effectiveAccountEnabled]);
 
   const enableNotifications = useCallback(async () => {
     if (busy) return;
@@ -154,7 +157,7 @@ export default function NotificationPermission() {
       await registerNotificationToken(token);
 
       automaticSyncUser.current = auth.currentUser.uid;
-      setPreferenceOverride(true);
+      setPreferenceOverride({ uid: auth.currentUser.uid, enabled: true });
       setStatus("enabled");
       setMessage("Notifications are enabled on this device.");
     } catch (error) {
@@ -184,7 +187,7 @@ export default function NotificationPermission() {
       await updateNotificationPreference(false, token);
 
       automaticSyncUser.current = null;
-      setPreferenceOverride(false);
+      setPreferenceOverride({ uid: auth.currentUser?.uid, enabled: false });
       setStatus("idle");
       setMessage("Push notifications are disabled for your account.");
     } catch (error) {
@@ -210,7 +213,7 @@ export default function NotificationPermission() {
     );
   }
 
-  const enabled = preferenceOverride ?? (status === "enabled" || (status === "idle" && accountEnabled));
+  const enabled = activePreferenceOverride ?? (status === "enabled" || (status === "idle" && accountEnabled));
 
   return (
     <div className="notification-permission">

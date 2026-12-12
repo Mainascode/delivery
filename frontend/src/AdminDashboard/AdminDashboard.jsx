@@ -1,4 +1,4 @@
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -444,7 +444,11 @@ export default function AdminDashboard() {
   );
 
   useEffect(() => {
-    loadDashboard();
+    async function initialLoad() {
+      await loadDashboard();
+    }
+
+    initialLoad();
   }, [loadDashboard]);
 
   const stats = useMemo(() => {

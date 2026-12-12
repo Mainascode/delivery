@@ -1,7 +1,5 @@
-import React, {
-  createContext,
+import {
   useCallback,
-  useContext,
   useEffect,
   useState,
 } from "react";
@@ -10,8 +8,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { auth } from "../services/firebase";
 import { api } from "../services/api";
-
-const AuthContext = createContext(null);
+import { AuthContext } from "./AuthContextStore";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -108,6 +105,5 @@ export function AuthProvider({ children }) {
   );
 }
 
-export function useAuth() {
-  return useContext(AuthContext);
-}
+// Keep the existing context import path available to current consumers.
+export { useAuth } from "./useAuth";

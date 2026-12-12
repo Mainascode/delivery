@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { api } from "./services/api";
 
 const ACTIVE_STATUSES = [
@@ -8,6 +8,7 @@ const ACTIVE_STATUSES = [
   "SHOPPING",
   "READY_FOR_DELIVERY",
 ];
+const INITIAL_PAYMENT_CLOCK = Date.now();
 
 function formatStatus(status = "PENDING") {
   return status.replaceAll("_", " ").toLowerCase()
@@ -49,9 +50,11 @@ function money(value) {
 }
 
 export default function Orders() {
+  const { id: requestedOrderId } = useParams();
+  const focusedOrderId = useRef("");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [paymentClock, setPaymentClock] = useState(Date.now());
+  const [paymentClock, setPaymentClock] = useState(INITIAL_PAYMENT_CLOCK);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
@@ -66,6 +69,12 @@ export default function Orders() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [phoneNumbers, setPhoneNumbers] = useState({});
   const [paymentInfo, setPaymentInfo] = useState({});
+  const requestedOrderMissing = Boolean(
+    requestedOrderId &&
+    !loading &&
+    orders.length > 0 &&
+    !orders.some((order) => String(order._id || order.id) === requestedOrderId)
+  );
 
   const loadOrders = useCallback(async (refresh = false) => {
     try {
@@ -113,7 +122,7 @@ export default function Orders() {
 }, []);
 
   useEffect(() => {
-    loadOrders();
+    const initialLoad = window.setTimeout(loadOrders, 0);
 
     const refreshOrders = () => {
       if (document.visibilityState === "visible") loadOrders(true);
@@ -124,11 +133,28 @@ export default function Orders() {
     document.addEventListener("visibilitychange", refreshOrders);
 
     return () => {
+      window.clearTimeout(initialLoad);
       clearInterval(interval);
       window.removeEventListener("focus", refreshOrders);
       document.removeEventListener("visibilitychange", refreshOrders);
     };
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (!requestedOrderId) {
+      focusedOrderId.current = "";
+      return;
+    }
+    if (loading || focusedOrderId.current === requestedOrderId) return;
+
+    const orderElement = document.getElementById(`order-${requestedOrderId}`);
+    if (orderElement) {
+      focusedOrderId.current = requestedOrderId;
+      const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      orderElement.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+      orderElement.focus({ preventScroll: true });
+    }
+  }, [requestedOrderId, loading, orders]);
 
   // Check payment records for orders that have entered the M-Pesa stage.
   useEffect(() => {
@@ -336,9 +362,23 @@ export default function Orders() {
         </div>
       )}
 
+      {requestedOrderMissing && (
+        <div className="alert alert-error" role="status">
+          That order could not be found in your account. Here are your latest orders.
+        </div>
+      )}
+
       {orders.length === 0 ? (
         <div className="orders-empty">
-          <div className="orders-empty-icon">📦</div>
+          <img
+            className="orders-empty-art"
+            src="/nitume-grocery-hero.svg"
+            alt=""
+            aria-hidden="true"
+            width="128"
+            height="110"
+            loading="lazy"
+          />
           <h2>Your next errand starts here</h2>
           <p>You don’t have any orders to display yet.</p>
           <Link to="/request" className="btn btn-primary">
@@ -391,7 +431,12 @@ const canSubmitPayment =
   status === "READY_FOR_DELIVERY" &&
   paymentStatus === "CONFIRMED";
             return (
-              <article className="order-card customer-order-card" key={id}>
+              <article
+                className="order-card customer-order-card"
+                key={id}
+                id={`order-${id}`}
+                tabIndex={-1}
+              >
                 <div className="order-card-top">
                   <div>
                     <span className="order-meta-label">ORDER REFERENCE</span>

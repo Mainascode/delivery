@@ -152,7 +152,7 @@ export default function Request() {
       <div className="request-layout">
         <form className="request-card" onSubmit={submit}>
           {error && (
-            <div className="alert alert-error">
+            <div className="alert alert-error" role="alert">
               {error}
             </div>
           )}
@@ -161,6 +161,8 @@ export default function Request() {
             <span>SHOPPING LIST</span>
 
             <textarea
+              required
+              aria-label="Shopping list"
               placeholder={`Example:
 2kg meat
 Milk
@@ -178,6 +180,7 @@ Drinks`}
 
             <input
               type="text"
+              aria-label="Pickup or shop location"
               placeholder="Shop or supermarket"
               value={pickup}
               onChange={(event) => setPickup(event.target.value)}
@@ -190,6 +193,8 @@ Drinks`}
 
             <input
               type="text"
+              required
+              aria-label="Delivery location"
               placeholder="Where should we deliver?"
               value={delivery}
               onChange={(event) => setDelivery(event.target.value)}
