@@ -26,6 +26,7 @@ const notificationSchema = new mongoose.Schema(
       enum: [
         "ORDER_CREATED",
         "ORDER_ACCEPTED",
+        "ORDER_REJECTED",
         "ORDER_UPDATED",
         "PRICE_CONFIRMED",
         "READY_FOR_DELIVERY",
@@ -33,6 +34,8 @@ const notificationSchema = new mongoose.Schema(
         "CANCELLED",
         "PAYMENT_CONFIRMED",
         "PAYMENT_SUBMITTED",
+        "PAYMENT_REJECTED",
+        "PAYMENT_ATTENTION",
         "SYSTEM",
       ],
       default: "SYSTEM",

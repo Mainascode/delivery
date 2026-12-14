@@ -23,6 +23,7 @@ const AdminDashboard = lazy(() => import("./AdminDashboard/AdminDashboard.jsx"))
 const AdminOrders = lazy(() => import("./AdminDashboard/AdminOrders.jsx"));
 const AdminOrderDetails = lazy(() => import("./AdminDashboard/AdminOrderDetails.jsx"));
 const AdminSettings = lazy(() => import("./AdminDashboard/AdminSettings.jsx"));
+const AdminDiscounts = lazy(() => import("./AdminDashboard/AdminDiscounts.jsx"));
 
 import "./index.css";
 
@@ -285,6 +286,23 @@ return ( <div className="app-shell">
 
     <div className="main-content">
       <Outlet />
+      <footer className="nitume-footer">
+        <div className="nitume-footer-brand">
+          <NavLink to="/" aria-label="NITUME home"><img src="/nitume-logo.png" alt="NITUME" /></NavLink>
+          <p>Neighbourhood shopping, errands and delivery made easier.</p>
+          <span>Serving Ruaka and Gathigi Estate</span>
+        </div>
+        <div className="nitume-footer-links">
+          <strong>Explore</strong><NavLink to="/">Home</NavLink><NavLink to="/request">Request delivery</NavLink>
+          {user && <NavLink to="/orders">My Orders</NavLink>}<NavLink to="/community">Community</NavLink>
+        </div>
+        <div className="nitume-footer-links">
+          <strong>Help &amp; Support</strong><NavLink to="/help">Help centre</NavLink>
+          <a href="https://wa.me/254100619652" target="_blank" rel="noreferrer">WhatsApp support</a>
+          <a href="tel:+254100619652">+254 100 619652</a>
+        </div>
+        <div className="nitume-footer-bottom">© {new Date().getFullYear()} NITUME. Made for the neighbourhood.</div>
+      </footer>
     </div>
 
   </main>
@@ -428,6 +446,10 @@ function AdminLayout() {
           >
             <span>▤</span>
             <span>Orders</span>
+          </NavLink>
+
+          <NavLink to="/operator/discounts" className={({ isActive }) => isActive ? "active" : ""}>
+            <span>%</span><span>Discounts</span>
           </NavLink>
 
           <span className="admin-nav-label">
@@ -845,6 +867,7 @@ return (
         path="/operator/settings"
         element={<AdminSettings />}
       />
+      <Route path="/operator/discounts" element={<AdminDiscounts />} />
 
     </Route>
 

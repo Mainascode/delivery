@@ -690,6 +690,12 @@ export default function AdminDashboard() {
         </div>
       </section>
 
+      <section className="admin-operations-summary" aria-label="Payment and promotion overview">
+        <div><span>Payments pending</span><strong>{dashboard?.pendingPayments ?? 0}</strong></div>
+        <div><span>Awaiting verification</span><strong>{dashboard?.paymentsAwaitingVerification ?? 0}</strong></div>
+        <div><span>Active discounts</span><strong>{dashboard?.activeDiscountCount ?? 0}</strong><Link to="/operator/discounts">Manage discounts</Link></div>
+      </section>
+
       {/* =====================================================
           STAT CARDS
       ===================================================== */}

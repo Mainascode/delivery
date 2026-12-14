@@ -48,8 +48,8 @@ The service is designed around a local delivery operation:
 -   **Pricing:** the cost of items purchased for a customer is separate
     from the NITUME delivery fee.
 -   **Payments:** M-Pesa STK Push, with payment confirmation controlled
-    by the verified Safaricom callback rather than a manual admin
-    override.
+    by the verified Safaricom callback. Cash and direct administrator
+    payments require an authorized administrator verification.
 
 ## Main features
 
@@ -320,6 +320,11 @@ integration or deployment:
 
   `MPESA_CALLBACK_URL`                Public HTTPS callback endpoint
                                       reachable by Safaricom.
+
+  `NITUME_PAYMENT_NUMBER`             Administrator payment number shown
+                                      only for direct payment instructions.
+                                      Configure this in the backend runtime;
+                                      do not use the support phone by default.
 
   Firebase Admin configuration        Credentials/configuration used by
                                       the backend Firebase Admin

@@ -6279,3 +6279,28 @@ p {
 .mobile-bottom-nav a.active .mobile-nav-main {
   color: var(--white);
 }
+.nitume-footer { display:grid; grid-template-columns:2fr 1fr 1.2fr; gap:28px; margin:34px 0 0; padding:28px 24px 18px; border-top:1px solid #e8e3d7; color:#4d5547; background:#fffdf8; border-radius:18px 18px 0 0; }
+.nitume-footer-brand img { width:126px; max-height:48px; object-fit:contain; object-position:left; }
+.nitume-footer-brand p { max-width:300px; margin:10px 0 6px; }
+.nitume-footer-brand span,.nitume-footer-bottom { color:#777d70; font-size:.88rem; }
+.nitume-footer-links { display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+.nitume-footer-links strong { color:#28372e; margin-bottom:4px; }
+.nitume-footer-links a { color:inherit; text-decoration:none; }
+.nitume-footer-links a:hover { color:#33845f; text-decoration:underline; }
+.nitume-footer-bottom { grid-column:1/-1; border-top:1px solid #eee9df; padding-top:14px; }
+.admin-discounts-layout { display:grid; grid-template-columns:minmax(280px, .85fr) minmax(300px,1.15fr); gap:20px; align-items:start; }
+.admin-operations-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0; }
+.admin-operations-summary > div { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px; background:#fffdf8; border:1px solid #e8e3d7; border-radius:14px; }
+.admin-operations-summary span { color:#667064; }
+.admin-operations-summary strong { font-size:1.35rem; color:#2d6046; }
+.admin-operations-summary a { color:#31754f; font-size:.86rem; }
+.admin-discount-form,.admin-discount-form label { display:flex; flex-direction:column; gap:8px; }
+.admin-discount-form { gap:14px; }
+.admin-discount-form input,.admin-discount-form select { min-height:42px; border:1px solid #d9ded3; border-radius:10px; padding:9px 11px; background:#fff; }
+.discount-form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.discount-checkbox { flex-direction:row!important; align-items:center; }
+.discount-checkbox input { min-height:auto; }
+.discount-list-item { display:flex; justify-content:space-between; gap:16px; align-items:center; padding:14px 0; border-bottom:1px solid #eceee8; }
+.discount-list-item div { display:grid; gap:5px; }
+.discount-list-item span,.discount-list-item small { color:#72796e; }
+@media (max-width:700px) { .nitume-footer { grid-template-columns:1fr 1fr; gap:20px 12px; margin-bottom:72px; padding:22px 16px; } .nitume-footer-brand { grid-column:1/-1; } .nitume-footer-bottom { font-size:.78rem; } .admin-discounts-layout { grid-template-columns:1fr; } .discount-form-row { grid-template-columns:1fr; } .admin-operations-summary { grid-template-columns:1fr; } }

@@ -67,8 +67,24 @@ const orderSchema = new mongoose.Schema(
 
     paymentMethod: {
       type: String,
-      enum: ["MPESA", "MANUAL"],
+      enum: ["MPESA", "CASH", "DIRECT_PAYMENT", "MANUAL"],
       default: null,
+    },
+
+    discount: {
+      id: { type: mongoose.Schema.Types.ObjectId, default: null },
+      name: { type: String, default: "" },
+      amount: { type: Number, default: 0, min: 0 },
+      appliedAt: { type: Date, default: null },
+    },
+    paymentEvidence: {
+      reference: { type: String, default: "" },
+      submittedAt: { type: Date, default: null },
+      reviewedAt: { type: Date, default: null },
+      reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+      reviewNote: { type: String, default: "" },
+      amountReceived: { type: Number, default: null },
+      audit: { type: [mongoose.Schema.Types.Mixed], default: [] },
     },
 
     pricingMode: {

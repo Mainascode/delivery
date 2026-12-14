@@ -171,6 +171,9 @@ const { id } = useParams();
 const [order, setOrder] = useState(null);
 const [loading, setLoading] = useState(true);
 const [error, setError] = useState("");
+const [paymentBusy, setPaymentBusy] = useState(false);
+const [paymentNote, setPaymentNote] = useState("");
+const [paymentAmount, setPaymentAmount] = useState("");
 
 useEffect(() => {
 let mounted = true;
@@ -217,6 +220,15 @@ return () => {
 
 
 }, [id]);
+
+async function reviewPayment(decision) {
+  if (decision === "CONFIRM" && !window.confirm("Confirm the exact payment amount has been received?")) return;
+  if (decision !== "CONFIRM" && !window.confirm("Submit this payment review update to the customer?")) return;
+  setPaymentBusy(true); setError("");
+  try { const result = await api(`/api/admin/orders/${id}/payment-review`, { method: "PATCH", body: JSON.stringify({ decision, amountReceived: paymentAmount, note: paymentNote }) }); setOrder(result.order); }
+  catch (e) { setError(e.message || "Payment review failed."); }
+  finally { setPaymentBusy(false); }
+}
 
 if (loading) {
 return ( <div className="page"> <div className="admin-loading"> <div className="spinner" />
@@ -355,6 +367,10 @@ return ( <div className="page admin-order-details-page">
 
           <strong>{deliveryFee}</strong>
         </div>
+        <div><span>Shopping cost</span><strong>{order.shoppingCost == null ? "Not entered" : `KES ${Number(order.shoppingCost).toLocaleString("en-KE")}`}</strong></div>
+        <div><span>Discount{order.discount?.name ? ` · ${order.discount.name}` : ""}</span><strong>− KES {Number(order.discount?.amount || 0).toLocaleString("en-KE")}</strong></div>
+        <div><span>Customer payable</span><strong>KES {Number(order.totalAmount || 0).toLocaleString("en-KE")}</strong></div>
+        <div><span>Payment</span><strong>{formatStatus(order.paymentMethod || "NOT SELECTED")} · {formatStatus(order.paymentStatus || "UNPAID")}</strong></div>
 
         <div>
           <span>Pricing mode</span>
@@ -369,6 +385,13 @@ return ( <div className="page admin-order-details-page">
         </div>
       </div>
     </section>
+
+    {order.paymentEvidence?.submittedAt && <section className="admin-panel detail-wide">
+      <div className="admin-panel-heading"><div><span className="eyebrow">PAYMENT REVIEW</span><h2>{formatStatus(order.paymentMethod)} submission</h2></div></div>
+      <div className="detail-list"><div><span>Reference</span><strong>{order.paymentEvidence.reference || "Cash receipt pending"}</strong></div><div><span>Amount due</span><strong>KES {Number(order.totalAmount).toLocaleString("en-KE")}</strong></div><div><span>Status</span><strong>{formatStatus(order.paymentStatus)}</strong></div></div>
+      {order.paymentStatus !== "CONFIRMED" && <div className="order-edit-form"><label>Amount received (exact amount required)<input type="number" min="0" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} /></label><label>Review note<input value={paymentNote} onChange={e => setPaymentNote(e.target.value)} /></label><div className="order-action-row"><button className="btn btn-primary" disabled={paymentBusy} onClick={() => reviewPayment("CONFIRM")}>Confirm received</button><button className="btn btn-secondary" disabled={paymentBusy} onClick={() => reviewPayment("REJECT")}>Reject evidence</button><button className="btn btn-secondary" disabled={paymentBusy} onClick={() => reviewPayment("CLARIFY")}>Request clarification</button></div></div>}
+      <small>Audit events: {order.paymentEvidence.audit?.length || 0}</small>
+    </section>}
 
     {/* ITEMS */}
     <section className="admin-panel detail-wide">

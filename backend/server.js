@@ -12,6 +12,7 @@ import Settings from "./models/Settings.js";
 import { getCurrentPricing } from "./services/pricing.js";
 import notificationRoutes from "./routes/notifications.js";
 import { createNotification } from "./services/notifications.js";
+import Discount from "./models/Discount.js";
 
 await connectDB();
 
@@ -132,6 +133,8 @@ return res.status(500).json({
   error: "Failed to get current pricing.",
 });
 
+app.get("/api/payment/instructions", requireAuth, (_req, res) => res.json({ success: true, directPaymentConfigured: Boolean(process.env.NITUME_PAYMENT_NUMBER), paymentNumber: process.env.NITUME_PAYMENT_NUMBER || null }));
+
 
 }
 });
@@ -217,6 +220,19 @@ const order = await Order.create({
   pricingRule: pricing.rule,
   status: "PENDING",
 });
+
+try {
+  await createNotification({
+    userId: req.user._id,
+    title: "Request received",
+    message: `Your delivery request #${String(order._id).slice(-6)} was submitted and is waiting for review.`,
+    type: "ORDER_CREATED",
+    orderId: order._id,
+    data: { status: order.status },
+  });
+} catch (notificationError) {
+  console.error("Failed to notify customer about order:", notificationError.message);
+}
 
 try {
   const admins = await User.find({ role: "ADMIN" }).select("_id");
@@ -459,6 +475,8 @@ error: "Invalid order ID.",
         previousStatus: "PENDING",
       },
     });
+    const admins = await User.find({ role: "ADMIN" }).select("_id");
+    await Promise.allSettled(admins.map((admin) => createNotification({ userId: admin._id, title: "Customer cancelled an order", message: `Order #${String(order._id).slice(-6)} was cancelled by the customer.`, type: "CANCELLED", orderId: order._id })));
   } catch (notificationError) {
     console.error(
       "Customer cancellation notification error:",
@@ -513,6 +531,43 @@ app.patch(
     });
   }
 );
+
+// Alternative payments are submissions only until an authorized admin reviews them.
+app.post("/api/orders/:id/payment-evidence", requireAuth, async (req, res) => {
+  try {
+    const { method, reference } = req.body;
+    if (!mongoose.isValidObjectId(req.params.id) || !["CASH", "DIRECT_PAYMENT"].includes(method)) return res.status(400).json({ success: false, error: "Choose cash or direct payment." });
+    const order = await Order.findOne({ _id: req.params.id, customer: req.user._id, status: "READY_FOR_DELIVERY", paymentStatus: "UNPAID" });
+    if (!order || !Number.isSafeInteger(order.totalAmount) || order.totalAmount < 1) return res.status(409).json({ success: false, error: "This order is not ready for payment." });
+    if (method === "DIRECT_PAYMENT" && !process.env.NITUME_PAYMENT_NUMBER) return res.status(503).json({ success: false, error: "Direct payment instructions are not configured. Please choose cash or contact support." });
+    if (method === "DIRECT_PAYMENT" && (typeof reference !== "string" || !reference.trim())) return res.status(400).json({ success: false, error: "Enter the transaction reference to submit payment evidence." });
+    order.paymentMethod = method;
+    order.paymentEvidence.reference = method === "DIRECT_PAYMENT" ? reference.trim().slice(0, 120) : "";
+    order.paymentEvidence.submittedAt = new Date(); order.paymentEvidence.reviewedAt = null; order.paymentEvidence.reviewedBy = null; order.paymentEvidence.reviewNote = ""; order.paymentEvidence.amountReceived = null;
+    order.paymentEvidence.audit.push({ action: "SUBMITTED", method, reference: order.paymentEvidence.reference, at: new Date(), user: req.user._id, amountDue: order.totalAmount });
+    await order.save();
+    const admins = await User.find({ role: "ADMIN" }).select("_id");
+    await Promise.allSettled(admins.map((admin) => createNotification({ userId: admin._id, title: "Payment awaiting verification", message: `Order #${String(order._id).slice(-6)} has a ${method === "CASH" ? "cash payment" : "payment reference"} to review.`, type: "PAYMENT_SUBMITTED", orderId: order._id })));
+    return res.json({ success: true, message: "Payment details submitted. Payment remains unconfirmed until an administrator verifies it.", order, paymentInstructions: method === "DIRECT_PAYMENT" ? { number: process.env.NITUME_PAYMENT_NUMBER } : undefined });
+  } catch (error) { console.error("Payment evidence error:", error); return res.status(500).json({ success: false, error: "Unable to submit payment details." }); }
+});
+
+app.patch("/api/admin/orders/:id/payment-review", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { decision, amountReceived, note } = req.body;
+    if (!mongoose.isValidObjectId(req.params.id) || !["CONFIRM", "REJECT", "CLARIFY"].includes(decision)) return res.status(400).json({ success: false, error: "Invalid payment review." });
+    const order = await Order.findById(req.params.id);
+    if (!order || order.paymentStatus !== "UNPAID" || !["CASH", "DIRECT_PAYMENT"].includes(order.paymentMethod) || !order.paymentEvidence?.submittedAt) return res.status(409).json({ success: false, error: "No alternative payment is awaiting review." });
+    if (!Number.isSafeInteger(order.totalAmount) || order.totalAmount < 1) return res.status(409).json({ success: false, error: "The amount due is invalid." });
+    if (decision === "CONFIRM" && (!Number.isSafeInteger(Number(amountReceived)) || Number(amountReceived) !== order.totalAmount)) return res.status(400).json({ success: false, error: `Amount received must match KES ${order.totalAmount}. Partial payments are not supported.` });
+    const now = new Date(); order.paymentEvidence.reviewedAt = now; order.paymentEvidence.reviewedBy = req.user._id; order.paymentEvidence.reviewNote = typeof note === "string" ? note.trim().slice(0, 500) : ""; order.paymentEvidence.amountReceived = decision === "CONFIRM" ? Number(amountReceived) : null;
+    order.paymentEvidence.audit.push({ action: decision, method: order.paymentMethod, reference: order.paymentEvidence.reference, amount: decision === "CONFIRM" ? Number(amountReceived) : null, note: order.paymentEvidence.reviewNote, at: now, admin: req.user._id });
+    if (decision === "CONFIRM") { order.paymentStatus = "CONFIRMED"; order.paymentConfirmedAt = now; order.paymentConfirmedBy = req.user._id; }
+    await order.save();
+    await createNotification({ userId: order.customer, title: decision === "CONFIRM" ? "Payment confirmed" : "Payment submission update", message: decision === "CONFIRM" ? `Your payment of KES ${order.totalAmount} was confirmed.` : decision === "REJECT" ? `Your payment submission was not verified.${order.paymentEvidence.reviewNote ? ` ${order.paymentEvidence.reviewNote}` : ""}` : `The administrator needs clarification.${order.paymentEvidence.reviewNote ? ` ${order.paymentEvidence.reviewNote}` : ""}`, type: decision === "CONFIRM" ? "PAYMENT_CONFIRMED" : "PAYMENT_SUBMITTED", orderId: order._id });
+    return res.json({ success: true, order });
+  } catch (error) { console.error("Payment review error:", error); return res.status(500).json({ success: false, error: "Unable to review payment." }); }
+});
 
 
 /* =========================
@@ -630,12 +685,23 @@ let settings = await Settings.findOne();
     },
   });
 
+  const readyCount = await Order.countDocuments({ status: "READY_FOR_DELIVERY" });
+  const completedCount = await Order.countDocuments({ status: "COMPLETED" });
+  const pendingPayments = await Order.countDocuments({ status: "READY_FOR_DELIVERY", paymentStatus: "UNPAID" });
+  const paymentsAwaitingVerification = await Order.countDocuments({ paymentStatus: "UNPAID", paymentMethod: { $in: ["CASH", "DIRECT_PAYMENT"] }, "paymentEvidence.submittedAt": { $ne: null } });
+  const activeDiscountCount = await Discount.countDocuments({ active: true, startsAt: { $lte: new Date() }, expiresAt: { $gt: new Date() }, $or: [{ usageLimit: null }, { $expr: { $lt: ["$usageCount", "$usageLimit"] } }] });
+
   const pricing = getCurrentPricing(settings.weatherMode);
 
   return res.json({
     success: true,
     incomingCount,
     activeCount,
+    readyCount,
+    completedCount,
+    pendingPayments,
+    paymentsAwaitingVerification,
+    activeDiscountCount,
     pricing,
     settings,
   });
@@ -754,7 +820,7 @@ error: "Invalid order ID.",
     PENDING: ["ACCEPTED", "CANCELLED", "REJECTED"],
     ACCEPTED: ["SHOPPING", "CANCELLED"],
     SHOPPING: ["READY_FOR_DELIVERY", "CANCELLED"],
-    READY_FOR_DELIVERY: ["CANCELLED"],
+    READY_FOR_DELIVERY: ["COMPLETED", "CANCELLED"],
     COMPLETED: [],
     CANCELLED: [],
     REJECTED: [],
@@ -806,7 +872,7 @@ error: "Invalid order ID.",
       Number.isSafeInteger(existingOrder.deliveryFee) &&
       existingOrder.deliveryFee >= 0 &&
       Number.isSafeInteger(existingOrder.totalAmount) &&
-      existingOrder.totalAmount === expectedTotal;
+      existingOrder.totalAmount === expectedTotal - Number(existingOrder.discount?.amount || 0);
 
     if (!validShoppingCost || !validTotal) {
       return res.status(409).json({
@@ -824,6 +890,10 @@ error: "Invalid order ID.",
         error: "This order has an active or completed payment. Refresh the order before changing its status.",
       });
     }
+  }
+
+  if (status === "COMPLETED" && existingOrder.paymentStatus !== "CONFIRMED") {
+    return res.status(409).json({ success: false, error: "Payment must be confirmed before completing delivery." });
   }
 
   // Compare-and-set: prevent concurrent status or amount changes.
@@ -871,6 +941,11 @@ error: "Invalid order ID.",
       message: "We're now shopping for the items in your order.",
       type: "ORDER_UPDATED",
     },
+    COMPLETED: {
+      title: "Order delivered",
+      message: "Your order has been delivered successfully.",
+      type: "DELIVERED",
+    },
     READY_FOR_DELIVERY: {
       title: "Your order is ready for delivery",
       message:
@@ -891,7 +966,7 @@ error: "Invalid order ID.",
       title: "Order declined",
       message:
         "Unfortunately, your delivery request could not be accepted.",
-      type: "CANCELLED",
+      type: "ORDER_REJECTED",
     },
   };
 
@@ -980,6 +1055,31 @@ let settings = await Settings.findOne();
 
 }
 );
+
+app.get("/api/admin/discounts", requireAuth, requireAdmin, async (_req, res) => {
+  try { return res.json({ success: true, discounts: await Discount.find().sort({ createdAt: -1 }) }); }
+  catch (error) { return res.status(500).json({ success: false, error: "Unable to load discounts." }); }
+});
+
+app.post("/api/admin/discounts", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { name, description = "", type, value, startsAt, expiresAt, active = true, minOrderAmount = 0, maxDiscountAmount = null, usageLimit = null, allowDeliveryFee = false } = req.body;
+    if (typeof name !== "string" || !name.trim() || !["PERCENTAGE", "FIXED"].includes(type) || !Number.isFinite(Number(value)) || Number(value) <= 0 || (type === "PERCENTAGE" && Number(value) > 100) || !Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(expiresAt)) || new Date(expiresAt) <= new Date(startsAt) || !Number.isFinite(Number(minOrderAmount)) || Number(minOrderAmount) < 0) return res.status(400).json({ success: false, error: "Enter a valid discount name, value and date range." });
+    const discount = await Discount.create({ name, description, type, value: Number(value), startsAt, expiresAt, active: Boolean(active), minOrderAmount: Number(minOrderAmount), maxDiscountAmount: maxDiscountAmount == null || maxDiscountAmount === "" ? null : Number(maxDiscountAmount), usageLimit: usageLimit == null || usageLimit === "" ? null : Number(usageLimit), allowDeliveryFee: Boolean(allowDeliveryFee), audit: [{ action: "CREATED", admin: req.user._id, at: new Date() }] });
+    return res.status(201).json({ success: true, discount });
+  } catch (error) { console.error("Discount creation error:", error); return res.status(400).json({ success: false, error: "Unable to create discount." }); }
+});
+
+app.patch("/api/admin/discounts/:id", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const discount = await Discount.findById(req.params.id);
+    if (!discount) return res.status(404).json({ success: false, error: "Discount not found." });
+    const changes = {};
+    for (const field of ["active", "name", "description", "type", "value", "startsAt", "expiresAt", "minOrderAmount", "maxDiscountAmount", "usageLimit", "allowDeliveryFee"]) if (req.body[field] !== undefined) { changes[field] = req.body[field]; discount[field] = req.body[field]; }
+    if (discount.type === "PERCENTAGE" && (discount.value <= 0 || discount.value > 100)) return res.status(400).json({ success: false, error: "Percentage discounts must be greater than 0 and at most 100%." });
+    discount.audit.push({ action: "UPDATED", changes, admin: req.user._id, at: new Date() }); await discount.save(); return res.json({ success: true, discount });
+  } catch (error) { console.error("Discount update error:", error); return res.status(400).json({ success: false, error: "Unable to update discount." }); }
+});
 
 /* =========================
 CUSTOMER: ORDER DETAILS

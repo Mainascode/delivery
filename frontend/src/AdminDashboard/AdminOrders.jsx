@@ -6,7 +6,7 @@ const allowedActions = {
   PENDING: ["ACCEPTED", "REJECTED", "CANCELLED"],
   ACCEPTED: ["SHOPPING", "CANCELLED"],
   SHOPPING: ["READY_FOR_DELIVERY", "CANCELLED"],
-  READY_FOR_DELIVERY: ["CANCELLED"],
+  READY_FOR_DELIVERY: ["COMPLETED", "CANCELLED"],
   COMPLETED: [],
   CANCELLED: [],
   REJECTED: [],
@@ -18,6 +18,7 @@ const actionLabels = {
   CANCELLED: "Cancel order",
   SHOPPING: "Start shopping",
   READY_FOR_DELIVERY: "Mark ready for delivery",
+  COMPLETED: "Complete delivery",
 };
 
 function formatStatus(status = "UNKNOWN") {
@@ -67,6 +68,8 @@ export default function AdminOrders() {
   const [updatingId, setUpdatingId] = useState("");
   const [confirmAction, setConfirmAction] = useState(null);
   const [shoppingCosts, setShoppingCosts] = useState({});
+  const [discounts, setDiscounts] = useState([]);
+  const [selectedDiscounts, setSelectedDiscounts] = useState({});
 
   const loadOrders = useCallback(async (refresh = false) => {
     try {
@@ -75,6 +78,8 @@ export default function AdminOrders() {
       else setLoading(true);
 
       const data = await api("/api/orders/admin");
+      const discountData = await api("/api/admin/discounts");
+      setDiscounts((discountData.discounts || []).filter((discount) => discount.active && new Date(discount.startsAt) <= new Date() && new Date(discount.expiresAt) > new Date()));
       const latestOrders = data.orders || [];
       setOrders(latestOrders);
 
@@ -132,7 +137,7 @@ export default function AdminOrders() {
 
       const data = await api(`/api/orders/${id}/shopping-cost`, {
         method: "PATCH",
-        body: JSON.stringify({ shoppingCost }),
+        body: JSON.stringify({ shoppingCost, discountId: selectedDiscounts[id] || undefined }),
       });
 
       setNotice(
@@ -157,6 +162,7 @@ export default function AdminOrders() {
       setError("That status change is not allowed.");
       return;
     }
+    if (["COMPLETED", "REJECTED", "CANCELLED"].includes(status) && !window.confirm(`${actionLabels[status]}? Please confirm this order action.`)) return;
 
     if (status === "READY_FOR_DELIVERY") {
       const shoppingCost = Number(order.shoppingCost);
@@ -169,7 +175,7 @@ export default function AdminOrders() {
         !Number.isSafeInteger(deliveryFee) ||
         deliveryFee < 0 ||
         !Number.isSafeInteger(totalAmount) ||
-        totalAmount !== shoppingCost + deliveryFee
+        totalAmount !== shoppingCost + deliveryFee - Number(order.discount?.amount || 0)
       ) {
         setError("Save a valid shopping cost before marking this order ready.");
         return;
@@ -304,7 +310,7 @@ const paymentStatus =
               Number.isSafeInteger(deliveryFee) &&
               deliveryFee >= 0 &&
               Number.isSafeInteger(totalAmount) &&
-              totalAmount === shoppingCost + deliveryFee;
+              totalAmount === shoppingCost + deliveryFee - Number(order.discount?.amount || 0);
 
             return (
               <article className="admin-order-card" key={id}>
@@ -385,6 +391,8 @@ const paymentStatus =
                       <span>Delivery fee</span>
                       <strong>{money(order.deliveryFee)}</strong>
                     </div>
+                    <label>Discount (optional)<select value={selectedDiscounts[id] || ""} onChange={event => setSelectedDiscounts(current => ({ ...current, [id]: event.target.value }))}><option value="">No discount</option>{discounts.map(discount => <option key={discount._id} value={discount._id}>{discount.name} · {discount.type === "PERCENTAGE" ? `${discount.value}%` : money(discount.value)}</option>)}</select></label>
+                    {order.discount?.name && <p className="updating-text">Previously applied: {order.discount.name} · −{money(order.discount.amount)}</p>}
                     <div className="customer-order-detail">
                       <span><strong>Total customer payment</strong></span>
                       <strong>
@@ -416,7 +424,7 @@ const paymentStatus =
 
                 <div className="admin-payment-panel">
                   <div>
-                    <span className="order-meta-label">M-PESA PAYMENT STATUS</span>
+                    <span className="order-meta-label">{order.paymentMethod === "CASH" || order.paymentMethod === "DIRECT_PAYMENT" ? `${formatStatus(order.paymentMethod)} PAYMENT` : "M-PESA PAYMENT STATUS"}</span>
                     <strong>{formatStatus(paymentStatus)}</strong>
                   </div>
                   {paymentStatus === "CONFIRMED" ? (
@@ -425,7 +433,7 @@ const paymentStatus =
                     </span>
                   ) : currentStatus === "READY_FOR_DELIVERY" ? (
                     <p className="updating-text">
-                      Waiting for the customer's M-Pesa payment to be verified.
+                      {order.paymentEvidence?.submittedAt ? "Alternative payment submitted. Review it in order details." : "Waiting for the customer's payment to be verified."}
                     </p>
                   ) : (
                     <p className="updating-text">

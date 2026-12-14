@@ -69,6 +69,8 @@ export default function Orders() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [phoneNumbers, setPhoneNumbers] = useState({});
   const [paymentInfo, setPaymentInfo] = useState({});
+  const [alternativeMethod, setAlternativeMethod] = useState({});
+  const [paymentReferences, setPaymentReferences] = useState({});
   const requestedOrderMissing = Boolean(
     requestedOrderId &&
     !loading &&
@@ -284,6 +286,19 @@ export default function Orders() {
     }
   }
 
+  async function submitAlternativePayment(order) {
+    const id = order._id || order.id;
+    const method = alternativeMethod[id] || "CASH";
+    try {
+      setBusyId(id); setError(""); setNotice("");
+      const response = await api(`/api/orders/${id}/payment-evidence`, { method: "POST", body: JSON.stringify({ method, reference: paymentReferences[id] || "" }) });
+      setPaymentInfo(current => ({ ...current, [id]: { ...current[id], paymentInstructions: response.paymentInstructions } }));
+      setNotice(response.message || "Payment submitted for administrator verification.");
+      await loadOrders(true);
+    } catch (err) { setError(err.message || "Unable to submit payment."); }
+    finally { setBusyId(""); }
+  }
+
 
   async function completeOrder(order) {
     const id = order._id || order.id;
@@ -485,13 +500,19 @@ const canSubmitPayment =
                         <strong>{money(order.deliveryFee)}</strong>
                       </div>
                       <div className="customer-order-detail">
+                        <span>Discount{order.discount?.name ? ` · ${order.discount.name}` : ""}</span>
+                        <strong>− {money(order.discount?.amount || 0)}</strong>
+                      </div>
+                      <div className="customer-order-detail">
                         <span><strong>Total to pay</strong></span>
                         <strong className="order-fee">{money(order.totalAmount)}</strong>
                       </div>
                     </div>
 
                     <div>
-                      <span className="order-meta-label">M-PESA PAYMENT STATUS</span>
+                      <span className="order-meta-label">PAYMENT STATUS</span>
+                      <p>Method: <strong>{formatStatus(order.paymentMethod || "NOT SELECTED")}</strong> · {order.paymentEvidence?.submittedAt && order.paymentStatus !== "CONFIRMED" ? "Awaiting administrator verification" : formatStatus(paymentStatus)}</p>
+                      {paymentInfo[id]?.paymentInstructions?.number && <p className="customer-order-hint">Pay to administrator number <strong>{paymentInfo[id].paymentInstructions.number}</strong>. Do not send to the support line.</p>}
                       <strong>{formatStatus(paymentStatus)}</strong>
                       {payment.mpesaReceiptNumber && (
                         <p className="customer-order-hint">
@@ -527,6 +548,15 @@ const canSubmitPayment =
 
                     {canSubmitPayment && (
                       <div className="order-edit-form">
+                        <label>Payment method<select value={alternativeMethod[id] || "MPESA"} onChange={async event => { const method = event.target.value; setAlternativeMethod(current => ({ ...current, [id]: method })); if (method === "DIRECT_PAYMENT") { try { const instructions = await api("/api/payment/instructions"); setPaymentInfo(current => ({ ...current, [id]: { ...current[id], paymentInstructions: instructions.directPaymentConfigured ? { number: instructions.paymentNumber } : null, directPaymentConfigured: instructions.directPaymentConfigured } })); } catch (err) { setError(err.message || "Unable to load payment instructions."); } } }}><option value="MPESA">M-Pesa STK Push</option><option value="CASH">Cash to authorized operator</option><option value="DIRECT_PAYMENT">Direct payment to NITUME</option></select></label>
+                        {(alternativeMethod[id] === "CASH" || alternativeMethod[id] === "DIRECT_PAYMENT") && <>
+                          <p className="customer-order-hint">{alternativeMethod[id] === "CASH" ? "Hand cash to the NITUME administrator or authorized delivery operator. It remains unpaid until an admin confirms receipt." : "Send the exact amount due to the administrator payment number, then submit the transaction reference. Admin payment number setup is required; support phone is not used for payments."}</p>
+                          {alternativeMethod[id] === "DIRECT_PAYMENT" && paymentInfo[id]?.directPaymentConfigured === false && <p className="alert alert-error">Direct payment is not configured yet. Choose M-Pesa or cash, or contact support.</p>}
+                          {alternativeMethod[id] === "DIRECT_PAYMENT" && paymentInfo[id]?.paymentInstructions?.number && <p className="customer-order-hint">Administrator payment number: <strong>{paymentInfo[id].paymentInstructions.number}</strong></p>}
+                          {alternativeMethod[id] === "DIRECT_PAYMENT" && <label>Transaction reference<input value={paymentReferences[id] || ""} onChange={event => setPaymentReferences(current => ({ ...current, [id]: event.target.value }))} /></label>}
+                          <button type="button" className="btn btn-primary" onClick={() => submitAlternativePayment(order)} disabled={busy}>{busy ? "Submitting…" : "Submit for admin verification"}</button>
+                        </>}
+                        {(alternativeMethod[id] || "MPESA") === "MPESA" && <>
                         <label>
                           Safaricom M-Pesa phone number
                           <input
@@ -550,6 +580,7 @@ const canSubmitPayment =
                         >
                           {busy ? "Sending request..." : `Pay ${money(order.totalAmount)} with M-Pesa`}
                         </button>
+                        </>}
                       </div>
                     )}
                   </div>

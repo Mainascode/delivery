@@ -14,6 +14,9 @@ import {
 } from "../services/mpesa.js";
 
 import { createNotification } from "../services/notifications.js";
+import Discount from "../models/Discount.js";
+import { calculateDiscount, discountEligibility } from "../services/discounts.js";
+import User from "../models/User.js";
 
 const router = express.Router();
 
@@ -66,7 +69,16 @@ router.patch(
         });
       }
 
-      const totalAmount = shoppingCost + currentOrder.deliveryFee;
+      let discountSnapshot = { id: null, name: "", amount: 0, appliedAt: null };
+      if (req.body.discountId) {
+        const discount = await Discount.findById(req.body.discountId);
+        const eligibilityError = discountEligibility(discount, currentOrder.customer, shoppingCost);
+        if (eligibilityError) return res.status(400).json({ success: false, error: eligibilityError });
+        discountSnapshot = { id: discount._id, name: discount.name, amount: calculateDiscount(discount, shoppingCost, currentOrder.deliveryFee), appliedAt: new Date() };
+        const usageUpdate = await Discount.updateOne({ _id: discount._id, active: true, $or: [{ usageLimit: null }, { $expr: { $lt: ["$usageCount", "$usageLimit"] } }] }, { $inc: { usageCount: 1 } });
+        if (!usageUpdate.modifiedCount) return res.status(409).json({ success: false, error: "This discount has just reached its usage limit." });
+      }
+      const totalAmount = Math.max(0, shoppingCost + currentOrder.deliveryFee - discountSnapshot.amount);
 
       if (!Number.isSafeInteger(totalAmount)) {
         return res.status(400).json({
@@ -87,6 +99,7 @@ router.patch(
           $set: {
             shoppingCost,
             totalAmount,
+            discount: discountSnapshot,
             shoppingCostEnteredAt: new Date(),
             shoppingCostEnteredBy: req.user._id,
           },
@@ -95,11 +108,14 @@ router.patch(
       );
 
       if (!order) {
+        if (discountSnapshot.id) await Discount.updateOne({ _id: discountSnapshot.id, usageCount: { $gt: 0 } }, { $inc: { usageCount: -1 } });
         return res.status(409).json({
           success: false,
           error: "The order changed while the shopping cost was being saved. Refresh and try again.",
         });
       }
+
+      await createNotification({ userId: order.customer, title: discountSnapshot.amount ? "Order cost and discount updated" : "Shopping cost updated", message: `Shopping cost: KES ${shoppingCost}; delivery fee: KES ${order.deliveryFee};${discountSnapshot.amount ? ` discount: KES ${discountSnapshot.amount};` : ""} total payable: KES ${totalAmount}.`, type: "PRICE_CONFIRMED", orderId: order._id, data: { shoppingCost, deliveryFee: order.deliveryFee, discount: discountSnapshot.amount, totalAmount } }).catch(error => console.error("Shopping cost notification failed:", error.message));
 
       return res.json({
         success: true,
@@ -162,7 +178,7 @@ router.post(
         order.shoppingCost === undefined ||
         !Number.isSafeInteger(order.totalAmount) ||
         order.totalAmount < 1 ||
-        order.totalAmount !== order.shoppingCost + order.deliveryFee
+        order.totalAmount !== order.shoppingCost + order.deliveryFee - Number(order.discount?.amount || 0)
       ) {
         return res.status(409).json({
           success: false,
@@ -474,6 +490,9 @@ router.post(
           }
         );
 
+        const admins = await User.find({ role: "ADMIN" }).select("_id");
+        await Promise.allSettled(admins.map((admin) => createNotification({ userId: admin._id, title: "M-Pesa payment failed", message: `Payment for order #${String(payment.order).slice(-6)} was not completed and may need follow-up.`, type: "PAYMENT_SUBMITTED", orderId: payment.order })));
+
         return acknowledgeSafaricom(res);
       }
 
@@ -603,6 +622,8 @@ router.post(
         }).catch((error) => {
           console.error("Payment notification error:", error.message);
         });
+        const admins = await User.find({ role: "ADMIN" }).select("_id");
+        await Promise.allSettled(admins.map((admin) => createNotification({ userId: admin._id, title: "M-Pesa payment verified", message: `Payment of KES ${payment.amount} for order #${String(payment.order).slice(-6)} was verified by Safaricom.`, type: "PAYMENT_CONFIRMED", orderId: payment.order })));
       } else {
         const latestPayment = await MpesaPayment.findById(payment._id);
 
