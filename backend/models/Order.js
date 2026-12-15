@@ -156,6 +156,11 @@ activeMpesaPayment: {
       type: Date,
       default: null,
     },
+
+    activity: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
   },
   { timestamps: true }
 );

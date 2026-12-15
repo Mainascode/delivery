@@ -219,6 +219,7 @@ const order = await Order.create({
   pricingMode: pricing.mode,
   pricingRule: pricing.rule,
   status: "PENDING",
+  activity: [{ type: "ORDER_CREATED", label: "Order created", at: new Date(), actor: req.user._id }],
 });
 
 try {
@@ -230,6 +231,7 @@ try {
     orderId: order._id,
     data: { status: order.status },
   });
+  await Order.updateOne({ _id: order._id }, { $push: { activity: { type: "CUSTOMER_NOTIFIED", label: "Customer notified that the order was received", at: new Date() } } });
 } catch (notificationError) {
   console.error("Failed to notify customer about order:", notificationError.message);
 }
@@ -484,6 +486,9 @@ error: "Invalid order ID.",
     );
   }
 
+  order.activity.push({ type: "ORDER_CANCELLED", label: "Order cancelled by customer", at: new Date(), actor: req.user._id });
+  await order.save();
+
   return res.json({
     success: true,
     message: "Order cancelled successfully.",
@@ -545,6 +550,7 @@ app.post("/api/orders/:id/payment-evidence", requireAuth, async (req, res) => {
     order.paymentEvidence.reference = method === "DIRECT_PAYMENT" ? reference.trim().slice(0, 120) : "";
     order.paymentEvidence.submittedAt = new Date(); order.paymentEvidence.reviewedAt = null; order.paymentEvidence.reviewedBy = null; order.paymentEvidence.reviewNote = ""; order.paymentEvidence.amountReceived = null;
     order.paymentEvidence.audit.push({ action: "SUBMITTED", method, reference: order.paymentEvidence.reference, at: new Date(), user: req.user._id, amountDue: order.totalAmount });
+    order.activity.push({ type: "PAYMENT_SUBMITTED", label: `${method === "CASH" ? "Cash payment" : "Direct payment"} submitted`, at: new Date(), actor: req.user._id });
     await order.save();
     const admins = await User.find({ role: "ADMIN" }).select("_id");
     await Promise.allSettled(admins.map((admin) => createNotification({ userId: admin._id, title: "Payment awaiting verification", message: `Order #${String(order._id).slice(-6)} has a ${method === "CASH" ? "cash payment" : "payment reference"} to review.`, type: "PAYMENT_SUBMITTED", orderId: order._id })));
@@ -562,9 +568,11 @@ app.patch("/api/admin/orders/:id/payment-review", requireAuth, requireAdmin, asy
     if (decision === "CONFIRM" && (!Number.isSafeInteger(Number(amountReceived)) || Number(amountReceived) !== order.totalAmount)) return res.status(400).json({ success: false, error: `Amount received must match KES ${order.totalAmount}. Partial payments are not supported.` });
     const now = new Date(); order.paymentEvidence.reviewedAt = now; order.paymentEvidence.reviewedBy = req.user._id; order.paymentEvidence.reviewNote = typeof note === "string" ? note.trim().slice(0, 500) : ""; order.paymentEvidence.amountReceived = decision === "CONFIRM" ? Number(amountReceived) : null;
     order.paymentEvidence.audit.push({ action: decision, method: order.paymentMethod, reference: order.paymentEvidence.reference, amount: decision === "CONFIRM" ? Number(amountReceived) : null, note: order.paymentEvidence.reviewNote, at: now, admin: req.user._id });
+    order.activity.push({ type: decision === "CONFIRM" ? "PAYMENT_CONFIRMED" : decision === "REJECT" ? "PAYMENT_REJECTED" : "PAYMENT_CLARIFICATION", label: decision === "CONFIRM" ? `${order.paymentMethod} payment confirmed` : decision === "REJECT" ? "Payment evidence rejected" : "Payment clarification requested", at: now, actor: req.user._id, amount: decision === "CONFIRM" ? Number(amountReceived) : undefined });
     if (decision === "CONFIRM") { order.paymentStatus = "CONFIRMED"; order.paymentConfirmedAt = now; order.paymentConfirmedBy = req.user._id; }
     await order.save();
     await createNotification({ userId: order.customer, title: decision === "CONFIRM" ? "Payment confirmed" : "Payment submission update", message: decision === "CONFIRM" ? `Your payment of KES ${order.totalAmount} was confirmed.` : decision === "REJECT" ? `Your payment submission was not verified.${order.paymentEvidence.reviewNote ? ` ${order.paymentEvidence.reviewNote}` : ""}` : `The administrator needs clarification.${order.paymentEvidence.reviewNote ? ` ${order.paymentEvidence.reviewNote}` : ""}`, type: decision === "CONFIRM" ? "PAYMENT_CONFIRMED" : "PAYMENT_SUBMITTED", orderId: order._id });
+    await Order.updateOne({ _id: order._id }, { $push: { activity: { type: "CUSTOMER_NOTIFIED", label: `Customer notified about payment ${decision.toLowerCase()}`, at: new Date(), actor: req.user._id } } });
     return res.json({ success: true, order });
   } catch (error) { console.error("Payment review error:", error); return res.status(500).json({ success: false, error: "Unable to review payment." }); }
 });
@@ -910,10 +918,12 @@ error: "Invalid order ID.",
     statusUpdateFilter.paymentRequestInProgress = { $ne: true };
   }
 
+  const statusSet = { status };
+  if (status === "COMPLETED") statusSet.completedAt = new Date();
   const order = await Order.findOneAndUpdate(
     statusUpdateFilter,
     {
-      $set: { status },
+      $set: statusSet,
     },
     {
       new: true,
@@ -952,11 +962,6 @@ error: "Invalid order ID.",
         "Your order is ready and will be delivered soon.",
       type: "READY_FOR_DELIVERY",
     },
-    COMPLETED: {
-      title: "Order delivered",
-      message: "Your order has been delivered successfully.",
-      type: "DELIVERED",
-    },
     CANCELLED: {
       title: "Order cancelled",
       message: "Your delivery request has been cancelled.",
@@ -972,6 +977,9 @@ error: "Invalid order ID.",
 
   const notification = notificationMessages[status];
 
+  order.activity.push({ type: `ORDER_${status}`, label: `Order ${status.toLowerCase().replaceAll("_", " ")}`, at: new Date(), actor: req.user._id });
+  await order.save();
+
   if (notification) {
     try {
       await createNotification({
@@ -985,6 +993,7 @@ error: "Invalid order ID.",
           previousStatus,
         },
       });
+      await Order.updateOne({ _id: order._id }, { $push: { activity: { type: "CUSTOMER_NOTIFIED", label: `Customer notified: ${notification.title}`, at: new Date(), actor: req.user._id } } });
     } catch (notificationError) {
       console.error(
         "Order notification creation error:",

@@ -70,13 +70,20 @@ router.patch(
       }
 
       let discountSnapshot = { id: null, name: "", amount: 0, appliedAt: null };
+      const previousDiscountId = String(currentOrder.discount?.id || "");
+      let newlyClaimedDiscountId = null;
       if (req.body.discountId) {
         const discount = await Discount.findById(req.body.discountId);
-        const eligibilityError = discountEligibility(discount, currentOrder.customer, shoppingCost);
+        const sameDiscount = previousDiscountId && previousDiscountId === String(discount?._id);
+        const eligibilityTarget = sameDiscount && discount ? { ...discount.toObject(), usageCount: Math.max(0, discount.usageCount - 1) } : discount;
+        const eligibilityError = discountEligibility(eligibilityTarget, currentOrder.customer, shoppingCost);
         if (eligibilityError) return res.status(400).json({ success: false, error: eligibilityError });
         discountSnapshot = { id: discount._id, name: discount.name, amount: calculateDiscount(discount, shoppingCost, currentOrder.deliveryFee), appliedAt: new Date() };
-        const usageUpdate = await Discount.updateOne({ _id: discount._id, active: true, $or: [{ usageLimit: null }, { $expr: { $lt: ["$usageCount", "$usageLimit"] } }] }, { $inc: { usageCount: 1 } });
-        if (!usageUpdate.modifiedCount) return res.status(409).json({ success: false, error: "This discount has just reached its usage limit." });
+        if (!sameDiscount) {
+          const usageUpdate = await Discount.updateOne({ _id: discount._id, active: true, $or: [{ usageLimit: null }, { $expr: { $lt: ["$usageCount", "$usageLimit"] } }] }, { $inc: { usageCount: 1 } });
+          if (!usageUpdate.modifiedCount) return res.status(409).json({ success: false, error: "This discount has just reached its usage limit." });
+          newlyClaimedDiscountId = discount._id;
+        }
       }
       const totalAmount = Math.max(0, shoppingCost + currentOrder.deliveryFee - discountSnapshot.amount);
 
@@ -108,14 +115,18 @@ router.patch(
       );
 
       if (!order) {
-        if (discountSnapshot.id) await Discount.updateOne({ _id: discountSnapshot.id, usageCount: { $gt: 0 } }, { $inc: { usageCount: -1 } });
+        if (newlyClaimedDiscountId) await Discount.updateOne({ _id: newlyClaimedDiscountId, usageCount: { $gt: 0 } }, { $inc: { usageCount: -1 } });
         return res.status(409).json({
           success: false,
           error: "The order changed while the shopping cost was being saved. Refresh and try again.",
         });
       }
 
-      await createNotification({ userId: order.customer, title: discountSnapshot.amount ? "Order cost and discount updated" : "Shopping cost updated", message: `Shopping cost: KES ${shoppingCost}; delivery fee: KES ${order.deliveryFee};${discountSnapshot.amount ? ` discount: KES ${discountSnapshot.amount};` : ""} total payable: KES ${totalAmount}.`, type: "PRICE_CONFIRMED", orderId: order._id, data: { shoppingCost, deliveryFee: order.deliveryFee, discount: discountSnapshot.amount, totalAmount } }).catch(error => console.error("Shopping cost notification failed:", error.message));
+      order.activity.push({ type: "PRICE_SAVED", label: discountSnapshot.amount ? `Shopping cost saved with ${discountSnapshot.name} discount` : "Shopping cost saved", at: new Date(), actor: req.user._id, shoppingCost, deliveryFee: order.deliveryFee, discount: discountSnapshot.amount, totalAmount });
+      await order.save();
+      if (previousDiscountId && previousDiscountId !== String(discountSnapshot.id || "")) await Discount.updateOne({ _id: previousDiscountId, usageCount: { $gt: 0 } }, { $inc: { usageCount: -1 } });
+
+      await createNotification({ userId: order.customer, title: discountSnapshot.amount ? "Order cost and discount updated" : "Shopping cost updated", message: `Shopping cost: KES ${shoppingCost}; delivery fee: KES ${order.deliveryFee};${discountSnapshot.amount ? ` discount: KES ${discountSnapshot.amount};` : ""} total payable: KES ${totalAmount}.`, type: "PRICE_CONFIRMED", orderId: order._id, data: { shoppingCost, deliveryFee: order.deliveryFee, discount: discountSnapshot.amount, totalAmount } }).then(() => Order.updateOne({ _id: order._id }, { $push: { activity: { type: "CUSTOMER_NOTIFIED", label: "Customer notified about order pricing", at: new Date(), actor: req.user._id } } })).catch(error => console.error("Shopping cost notification failed:", error.message));
 
       return res.json({
         success: true,
@@ -556,6 +567,7 @@ router.post(
                 paymentConfirmedBy: null,
                 paymentRequestInProgress: false,
               },
+              $push: { activity: { type: "PAYMENT_CONFIRMED", label: "M-Pesa payment confirmed by Safaricom", at: receivedAt, receipt: callback.receiptNumber, amount: payment.amount } },
             },
             {
               new: true,

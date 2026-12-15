@@ -6304,3 +6304,60 @@ p {
 .discount-list-item div { display:grid; gap:5px; }
 .discount-list-item span,.discount-list-item small { color:#72796e; }
 @media (max-width:700px) { .nitume-footer { grid-template-columns:1fr 1fr; gap:20px 12px; margin-bottom:72px; padding:22px 16px; } .nitume-footer-brand { grid-column:1/-1; } .nitume-footer-bottom { font-size:.78rem; } .admin-discounts-layout { grid-template-columns:1fr; } .discount-form-row { grid-template-columns:1fr; } .admin-operations-summary { grid-template-columns:1fr; } }
+
+/* Unified admin order workspace */
+.order-workspace { max-width: 1360px; }
+.order-workspace-header { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; }
+.order-workspace-header h1 { margin:7px 0 3px; }
+.order-workspace-header p { margin:0; color:var(--muted); }
+.workspace-stagebar { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:0 0 18px; padding:14px; background:#fffdf8; border:1px solid var(--line); border-radius:16px; }
+.workspace-stage { display:flex; align-items:center; gap:9px; min-width:0; color:#72796e; }
+.workspace-stage > span { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; flex:0 0 auto; background:#f0f1eb; font-weight:700; }
+.workspace-stage strong { font-size:.83rem; }
+.workspace-stage.current { color:#245e40; }
+.workspace-stage.current > span,.workspace-stage.done > span { color:#fff; background:#35835b; }
+.workspace-stage.done { color:#3f7650; }
+.workspace-terminal { grid-column:1/-1; color:#a43737; }
+.workspace-grid { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(290px,.8fr); gap:18px; align-items:start; }
+.workspace-main,.workspace-aside { display:grid; gap:16px; min-width:0; }
+.workspace-card { min-width:0; padding:20px; }
+.workspace-customer { display:flex; align-items:center; gap:13px; margin:3px 0 18px; }
+.workspace-customer > div { display:grid; gap:4px; min-width:0; }
+.workspace-customer a { color:#4f6656; overflow-wrap:anywhere; }
+.workspace-request-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.workspace-request-grid > div { min-width:0; padding:12px; border-radius:12px; background:#f8f8f3; }
+.workspace-request-grid span,.workspace-payment-summary span { display:block; color:#71786e; font-size:.75rem; font-weight:700; letter-spacing:.04em; }
+.workspace-request-grid p { margin:5px 0 0; line-height:1.5; overflow-wrap:anywhere; white-space:pre-wrap; }
+.workspace-price-form,.workspace-review-form { display:grid; gap:12px; }
+.workspace-price-form label,.workspace-review-form label { display:grid; gap:6px; font-weight:600; }
+.workspace-price-form input,.workspace-price-form select,.workspace-review-form input { min-height:46px; width:100%; border:1px solid #d6ddd1; border-radius:10px; padding:10px 12px; background:#fff; color:#25392d; font:inherit; }
+.workspace-manage-discounts { justify-self:start; color:#32754e; font-weight:600; }
+.workspace-price-breakdown { display:grid; gap:0; border:1px solid #e7e9e2; border-radius:12px; padding:5px 13px; background:#fffefa; }
+.workspace-price-breakdown > div { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; padding:10px 0; border-bottom:1px solid #eceee8; }
+.workspace-price-breakdown > div:last-child { border-bottom:0; }
+.workspace-price-breakdown span { color:#667064; }
+.workspace-price-breakdown strong { text-align:right; font-variant-numeric:tabular-nums; }
+.workspace-price-total { color:#213b2a; font-size:1.05rem; }
+.workspace-action-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.workspace-action-row .btn { min-height:46px; }
+.workspace-inline-hint { padding:10px 12px; margin:10px 0; border-radius:10px; background:#fff4df; color:#6f4d16; line-height:1.5; }
+.workspace-payment-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0; }
+.workspace-payment-summary > div { min-width:0; padding:12px; background:#f8f8f3; border-radius:11px; }
+.workspace-payment-summary strong { display:block; margin-top:6px; overflow-wrap:anywhere; }
+.workspace-payment-evidence { display:grid; gap:7px; padding:14px; margin:12px 0; border:1px solid #e5e8df; border-radius:12px; background:#fffefa; overflow-wrap:anywhere; }
+.workspace-payment-evidence small { color:#687166; line-height:1.5; }
+.workspace-paid-note { color:#286344; font-weight:600; }
+.workspace-sticky { position:sticky; top:16px; }
+.workspace-sticky h2 { margin:6px 0 10px; }
+.workspace-sticky > small { display:block; margin-top:12px; color:#687166; }
+.workspace-timeline { list-style:none; margin:12px 0 0; padding:0; }
+.workspace-timeline li { position:relative; display:flex; gap:11px; padding:0 0 17px; }
+.workspace-timeline li:not(:last-child)::after { content:""; position:absolute; left:5px; top:13px; bottom:0; width:1px; background:#dfe5dc; }
+.workspace-timeline-dot { position:relative; z-index:1; flex:0 0 11px; width:11px; height:11px; margin-top:4px; border-radius:50%; background:#4e9068; box-shadow:0 0 0 3px #eaf2eb; }
+.workspace-timeline li > div { display:grid; gap:4px; min-width:0; }
+.workspace-timeline time,.workspace-timeline small { color:#737a70; font-size:.8rem; }
+.admin-detail-footer { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.order-workspace .admin-status { flex:0 0 auto; }
+@media (max-width:900px) { .workspace-grid { grid-template-columns:minmax(0,1.2fr) minmax(250px,.8fr); gap:12px; } .workspace-card { padding:16px; } .workspace-payment-summary { grid-template-columns:1fr; } }
+@media (max-width:700px) { .order-workspace-header { align-items:flex-start; } .workspace-grid { grid-template-columns:1fr; } .workspace-aside { grid-row:2; } .workspace-sticky { position:static; } .workspace-stagebar { grid-template-columns:1fr; gap:10px; padding:12px; } .workspace-stage strong { font-size:.9rem; } .workspace-request-grid { grid-template-columns:1fr; } .workspace-action-row { display:grid; grid-template-columns:1fr; } .workspace-action-row .btn { width:100%; min-height:48px; } .workspace-payment-summary { grid-template-columns:1fr 1fr; } .order-workspace { padding-left:12px; padding-right:12px; } }
+@media (max-width:420px) { .workspace-payment-summary { grid-template-columns:1fr; } .order-workspace-header h1 { font-size:1.65rem; } }
