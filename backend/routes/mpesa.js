@@ -72,18 +72,69 @@ router.patch(
       let discountSnapshot = { id: null, name: "", amount: 0, appliedAt: null };
       const previousDiscountId = String(currentOrder.discount?.id || "");
       let newlyClaimedDiscountId = null;
-      if (req.body.discountId) {
-        const discount = await Discount.findById(req.body.discountId);
-        const sameDiscount = previousDiscountId && previousDiscountId === String(discount?._id);
-        const eligibilityTarget = sameDiscount && discount ? { ...discount.toObject(), usageCount: Math.max(0, discount.usageCount - 1) } : discount;
-        const eligibilityError = discountEligibility(eligibilityTarget, currentOrder.customer, shoppingCost);
-        if (eligibilityError) return res.status(400).json({ success: false, error: eligibilityError });
-        discountSnapshot = { id: discount._id, name: discount.name, amount: calculateDiscount(discount, shoppingCost, currentOrder.deliveryFee), appliedAt: new Date() };
+      // Automatically select the best eligible active discount.
+      const candidates = await Discount.find({
+        active: true,
+        startsAt: { $lte: new Date() },
+        expiresAt: { $gt: new Date() },
+      });
+
+      let bestDiscount = null;
+      let bestAmount = 0;
+
+      for (const discount of candidates) {
+        const sameDiscount = previousDiscountId === String(discount._id);
+        const eligibilityTarget = sameDiscount
+          ? { ...discount.toObject(), usageCount: Math.max(0, discount.usageCount - 1) }
+          : discount;
+
+        if (discountEligibility(eligibilityTarget, currentOrder.customer, shoppingCost)) continue;
+
+        const amount = calculateDiscount(discount, shoppingCost, currentOrder.deliveryFee);
+
+        if (amount > bestAmount ||
+            (amount === bestAmount && amount > 0 &&
+             String(discount._id) < String(bestDiscount?._id))) {
+          bestDiscount = discount;
+          bestAmount = amount;
+        }
+      }
+
+      if (bestDiscount) {
+        const discount = bestDiscount;
+        const sameDiscount = previousDiscountId === String(discount._id);
+
         if (!sameDiscount) {
-          const usageUpdate = await Discount.updateOne({ _id: discount._id, active: true, $or: [{ usageLimit: null }, { $expr: { $lt: ["$usageCount", "$usageLimit"] } }] }, { $inc: { usageCount: 1 } });
-          if (!usageUpdate.modifiedCount) return res.status(409).json({ success: false, error: "This discount has just reached its usage limit." });
+          const usageUpdate = await Discount.updateOne(
+            {
+              _id: discount._id,
+              active: true,
+              startsAt: { $lte: new Date() },
+              expiresAt: { $gt: new Date() },
+              $or: [
+                { usageLimit: null },
+                { $expr: { $lt: ["$usageCount", "$usageLimit"] } }
+              ]
+            },
+            { $inc: { usageCount: 1 } }
+          );
+
+          if (!usageUpdate.modifiedCount) {
+            return res.status(409).json({
+              success: false,
+              error: "Discount availability changed. Please save the price again."
+            });
+          }
+
           newlyClaimedDiscountId = discount._id;
         }
+
+        discountSnapshot = {
+          id: discount._id,
+          name: discount.name,
+          amount: bestAmount,
+          appliedAt: new Date()
+        };
       }
       const totalAmount = Math.max(0, shoppingCost + currentOrder.deliveryFee - discountSnapshot.amount);
 

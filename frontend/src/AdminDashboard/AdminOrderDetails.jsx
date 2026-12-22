@@ -95,7 +95,7 @@ export default function AdminOrderDetails() {
     if (!Number.isSafeInteger(previewShopping) || previewShopping < 0) { setError("Enter a whole number shopping cost in KES."); return; }
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api(`/api/orders/${id}/shopping-cost`, { method: "PATCH", body: JSON.stringify({ shoppingCost: previewShopping, discountId: discountId || undefined }) });
+      const result = await api(`/api/orders/${id}/shopping-cost`, { method: "PATCH", body: JSON.stringify({ shoppingCost: previewShopping }) });
       setOrder(current => ({ ...current, ...result.order })); setNotice("Price saved and customer notified."); await loadWorkspace();
     } catch (err) { setError(err.message || "Unable to save the order price."); }
     finally { setBusy(false); }
@@ -133,7 +133,13 @@ export default function AdminOrderDetails() {
 
   const customer = order.customer || {};
   const alternativePayment = ["CASH", "DIRECT_PAYMENT"].includes(order.paymentMethod);
-  const canReviewAlternative = alternativePayment && order.paymentEvidence?.submittedAt && order.paymentStatus !== "CONFIRMED";
+  const canReviewAlternative =
+    alternativePayment &&
+    order.status === "READY_FOR_DELIVERY" &&
+    order.paymentStatus === "UNPAID" &&
+    !order.paymentRequestInProgress &&
+    !order.activeMpesaPayment &&
+    (order.paymentMethod === "CASH" || order.paymentEvidence?.submittedAt);
   const paymentStatus = order.paymentStatus || "UNPAID";
 
   return <div className="page admin-order-details-page order-workspace">
@@ -155,10 +161,18 @@ export default function AdminOrderDetails() {
         <section className="admin-panel workspace-card"><div className="admin-panel-heading"><div><span className="eyebrow">CURRENT STEP</span><h2>{order.status === "PENDING" ? "Review incoming order" : order.status === "ACCEPTED" ? "Begin order processing" : order.status === "SHOPPING" ? "Shopping and price" : order.status === "READY_FOR_DELIVERY" ? "Payment and delivery" : "Order summary"}</h2></div></div>
           {order.status === "SHOPPING" ? <form className="workspace-price-form" onSubmit={savePrice}>
             <label>Actual shopping cost (KES)<input required type="number" min="0" step="1" inputMode="numeric" value={shoppingCost} onChange={e => setShoppingCost(e.target.value)} /></label>
-            <label>Discount<select value={discountId} onChange={e => setDiscountId(e.target.value)}><option value="">No discount</option>{discounts.map(discount => <option key={discount._id} value={discount._id}>{discount.name} · {discount.type === "PERCENTAGE" ? `${discount.value}%` : money(discount.value)}</option>)}</select></label>
-            <Link className="workspace-manage-discounts" to="/operator/discounts">Manage discounts</Link>
-            <div className="workspace-price-breakdown"><div><span>Shopping cost</span><strong>{money(Number.isSafeInteger(previewShopping) ? previewShopping : 0)}</strong></div><div><span>Delivery fee</span><strong>{money(order.deliveryFee)}</strong></div><div><span>Discount{selectedDiscount ? ` · ${selectedDiscount.name}` : ""}</span><strong>− {money(previewDiscount)}</strong></div><div className="workspace-price-total"><span>Total payable</span><strong>{money(previewTotal)}</strong></div></div>
-            {selectedDiscount && Number.isSafeInteger(previewShopping) && previewShopping < Number(selectedDiscount.minOrderAmount || 0) && <p className="workspace-inline-hint" role="status">This discount requires a shopping cost of at least {money(selectedDiscount.minOrderAmount)}.</p>}
+            <p className="workspace-inline-hint">
+              The active eligible discount is applied automatically when you save the shopping cost.
+            </p>
+            <div className="workspace-price-breakdown">
+              <div><span>Shopping cost</span><strong>{money(previewShopping)}</strong></div>
+              <div><span>Delivery fee</span><strong>{money(order.deliveryFee)}</strong></div>
+              <div><span>Discount</span><strong>Calculated automatically on save</strong></div>
+              <div className="workspace-price-total">
+                <span>Final payable</span>
+                <strong>{order.totalAmount == null ? "Pending calculation" : money(order.totalAmount)}</strong>
+              </div>
+            </div>
             <button className="btn btn-primary" disabled={busy || !Number.isSafeInteger(previewShopping) || previewShopping < 0}>{busy ? "Saving price…" : order.shoppingCost == null ? "Save price and notify customer" : "Update price and notify customer"}</button>
           </form> : <div className="workspace-price-breakdown"><div><span>Shopping cost</span><strong>{order.shoppingCost == null ? "Not entered" : money(order.shoppingCost)}</strong></div><div><span>Delivery fee</span><strong>{money(order.deliveryFee)}</strong></div><div><span>Discount{order.discount?.name ? ` · ${order.discount.name}` : ""}</span><strong>− {money(order.discount?.amount)}</strong></div><div className="workspace-price-total"><span>Customer payable</span><strong>{order.totalAmount == null ? "Awaiting shopping cost" : money(order.totalAmount)}</strong></div></div>}
           <div className="workspace-action-row">{order.status === "PENDING" && <><button className="btn btn-primary" disabled={busy} onClick={() => runStatus("ACCEPTED")}>Accept order</button><button className="btn btn-danger" disabled={busy} onClick={() => runStatus("REJECTED")}>Reject order</button></>}{order.status === "ACCEPTED" && <button className="btn btn-primary" disabled={busy} onClick={() => runStatus("SHOPPING")}>Start shopping</button>}{order.status === "SHOPPING" && <button className="btn btn-primary" disabled={busy || !savedPriceValid} title={!savedPriceValid ? "Save a valid price before marking ready." : undefined} onClick={() => runStatus("READY_FOR_DELIVERY")}>Mark ready for delivery</button>}{order.status === "READY_FOR_DELIVERY" && <button className="btn btn-primary" disabled={busy || paymentStatus !== "CONFIRMED"} title={paymentStatus !== "CONFIRMED" ? "Payment must be confirmed before completing delivery." : undefined} onClick={() => runStatus("COMPLETED")}>Complete delivery</button>}{["PENDING", "ACCEPTED", "SHOPPING", "READY_FOR_DELIVERY"].includes(order.status) && <button className="btn btn-secondary" disabled={busy} onClick={() => runStatus("CANCELLED")}>Cancel order</button>}</div>
@@ -169,7 +183,7 @@ export default function AdminOrderDetails() {
           {order.paymentMethod === "MPESA" && <div className="workspace-payment-evidence"><strong>M-Pesa STK Push</strong><span>{formatStatus(payment?.status || paymentStatus)}</span>{payment?.receiptNumber && <span>Safaricom receipt: {payment.receiptNumber}</span>}{payment?.resultDescription && <p>{payment.resultDescription}</p>}<small>STK payments are confirmed only by a verified Safaricom callback. Admin override is unavailable.</small></div>}
           {order.paymentMethod === "DIRECT_PAYMENT" && <div className="workspace-payment-evidence"><strong>Direct payment evidence</strong><span>Reference: {order.paymentEvidence?.reference || "Not supplied"}</span></div>}
           {order.paymentMethod === "CASH" && <div className="workspace-payment-evidence"><strong>Cash payment</strong><span>{order.paymentEvidence?.submittedAt ? "Customer reports cash handed to an authorized operator." : "Awaiting cash handover."}</span></div>}
-          {canReviewAlternative && <div className="workspace-review-form"><label>Amount received (must exactly match amount due)<input type="number" min="0" step="1" inputMode="numeric" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} /></label><label>Review note<input value={paymentNote} onChange={e => setPaymentNote(e.target.value)} /></label><div className="workspace-action-row"><button className="btn btn-primary" disabled={busy} onClick={() => reviewPayment("CONFIRM")}>Confirm amount received</button><button className="btn btn-secondary" disabled={busy} onClick={() => reviewPayment("REJECT")}>Reject evidence</button><button className="btn btn-secondary" disabled={busy} onClick={() => reviewPayment("CLARIFY")}>Request clarification</button></div></div>}
+          {canReviewAlternative && <div className="workspace-review-form"><label>Amount received (must exactly match amount due)<input type="number" min="0" step="1" inputMode="numeric" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} /></label><label>Review note<input value={paymentNote} onChange={e => setPaymentNote(e.target.value)} /></label><div className="workspace-action-row"><button className="btn btn-primary" disabled={busy} onClick={() => reviewPayment("CONFIRM")}>Confirm amount received</button>{order.paymentEvidence?.submittedAt && <><button className="btn btn-secondary" disabled={busy} onClick={() => reviewPayment("REJECT")}>Reject evidence</button><button className="btn btn-secondary" disabled={busy} onClick={() => reviewPayment("CLARIFY")}>Request clarification</button></>}</div></div>}
           {paymentStatus === "CONFIRMED" && <p className="workspace-paid-note">Payment is confirmed. {order.paymentConfirmedAt ? `Verified ${formatDate(order.paymentConfirmedAt)}.` : ""}</p>}
           {order.status === "READY_FOR_DELIVERY" && paymentStatus !== "CONFIRMED" && <p className="workspace-inline-hint">This order is still unpaid. Delivery completion remains disabled until payment is confirmed.</p>}
         </section>

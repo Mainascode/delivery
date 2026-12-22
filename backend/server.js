@@ -564,7 +564,17 @@ app.patch("/api/admin/orders/:id/payment-review", requireAuth, requireAdmin, asy
     const { decision, amountReceived, note } = req.body;
     if (!mongoose.isValidObjectId(req.params.id) || !["CONFIRM", "REJECT", "CLARIFY"].includes(decision)) return res.status(400).json({ success: false, error: "Invalid payment review." });
     const order = await Order.findById(req.params.id);
-    if (!isAlternativePaymentAwaitingReview(order)) return res.status(409).json({ success: false, error: "No alternative payment is awaiting review. An M-Pesa payment may be active." });
+    const cashCanBeConfirmed = Boolean(
+      order &&
+      decision === "CONFIRM" &&
+      order.paymentMethod === "CASH" &&
+      order.status === "READY_FOR_DELIVERY" &&
+      order.paymentStatus === "UNPAID" &&
+      !order.paymentRequestInProgress &&
+      !order.activeMpesaPayment
+    );
+
+    if (!cashCanBeConfirmed && !isAlternativePaymentAwaitingReview(order)) return res.status(409).json({ success: false, error: "No alternative payment is awaiting review. An M-Pesa payment may be active." });
     const amountDue = getOrderAmountDue(order);
     if (amountDue === null) return res.status(409).json({ success: false, error: "The saved order total is invalid. Refresh the order before reviewing payment." });
     if (order.paymentMethod === "DIRECT_PAYMENT" && !order.paymentEvidence.reference?.trim()) return res.status(409).json({ success: false, error: "Direct payment evidence must include a transaction reference." });
@@ -584,7 +594,7 @@ app.patch("/api/admin/orders/:id/payment-review", requireAuth, requireAdmin, asy
       $push: { "paymentEvidence.audit": reviewEvent, activity: activityEvent },
     };
     if (confirmed) Object.assign(update.$set, { paymentStatus: "CONFIRMED", paymentConfirmedAt: now, paymentConfirmedBy: req.user._id });
-    const reviewedOrder = await Order.findOneAndUpdate({ _id: order._id, status: "READY_FOR_DELIVERY", paymentStatus: "UNPAID", paymentMethod: order.paymentMethod, totalAmount: order.totalAmount, "paymentEvidence.submittedAt": order.paymentEvidence.submittedAt, paymentRequestInProgress: { $ne: true }, activeMpesaPayment: null }, update, { new: true, runValidators: true });
+    const reviewedOrder = await Order.findOneAndUpdate({ _id: order._id, status: "READY_FOR_DELIVERY", paymentStatus: "UNPAID", paymentMethod: order.paymentMethod, totalAmount: order.totalAmount, ...(cashCanBeConfirmed ? {} : { "paymentEvidence.submittedAt": order.paymentEvidence.submittedAt }), paymentRequestInProgress: { $ne: true }, activeMpesaPayment: null }, update, { new: true, runValidators: true });
     if (!reviewedOrder) return res.status(409).json({ success: false, error: "The order or payment changed while it was being reviewed. Refresh and try again." });
     await createNotification({ userId: reviewedOrder.customer, title: confirmed ? "Payment confirmed" : "Payment submission update", message: confirmed ? `Your payment of KES ${reviewedOrder.totalAmount} was confirmed.` : decision === "REJECT" ? `Your payment submission was not verified.${reviewNote ? ` ${reviewNote}` : ""}` : `The administrator needs clarification.${reviewNote ? ` ${reviewNote}` : ""}`, type: confirmed ? "PAYMENT_CONFIRMED" : "PAYMENT_SUBMITTED", orderId: reviewedOrder._id });
     await Order.updateOne({ _id: reviewedOrder._id }, { $push: { activity: { type: "CUSTOMER_NOTIFIED", label: `Customer notified about payment ${decision.toLowerCase()}`, at: new Date(), actor: req.user._id } } });
