@@ -439,7 +439,6 @@ function AdminLayout() {
 
           <NavLink
             to="/operator/orders"
-            end
             className={({ isActive }) =>
               isActive ? "active" : ""
             }

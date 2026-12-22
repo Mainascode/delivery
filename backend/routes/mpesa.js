@@ -38,6 +38,8 @@ router.patch(
   requireAuth,
   requireAdmin,
   async (req, res) => {
+    let session;
+
     try {
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({
@@ -55,129 +57,262 @@ router.patch(
         });
       }
 
-      const currentOrder = await Order.findOne({
-        _id: req.params.id,
-        status: "SHOPPING",
-        paymentStatus: "UNPAID",
-        paymentRequestInProgress: { $ne: true },
-      });
+      session = await mongoose.startSession();
 
-      if (!currentOrder) {
-        return res.status(409).json({
-          success: false,
-          error: "Shopping cost can only be entered for an unpaid order currently being shopped.",
-        });
-      }
+      let order = null;
 
-      let discountSnapshot = { id: null, name: "", amount: 0, appliedAt: null };
-      const previousDiscountId = String(currentOrder.discount?.id || "");
-      let newlyClaimedDiscountId = null;
-      // Automatically select the best eligible active discount.
-      const candidates = await Discount.find({
-        active: true,
-        startsAt: { $lte: new Date() },
-        expiresAt: { $gt: new Date() },
-      });
-
-      let bestDiscount = null;
-      let bestAmount = 0;
-
-      for (const discount of candidates) {
-        const sameDiscount = previousDiscountId === String(discount._id);
-        const eligibilityTarget = sameDiscount
-          ? { ...discount.toObject(), usageCount: Math.max(0, discount.usageCount - 1) }
-          : discount;
-
-        if (discountEligibility(eligibilityTarget, currentOrder.customer, shoppingCost)) continue;
-
-        const amount = calculateDiscount(discount, shoppingCost, currentOrder.deliveryFee);
-
-        if (amount > bestAmount ||
-            (amount === bestAmount && amount > 0 &&
-             String(discount._id) < String(bestDiscount?._id))) {
-          bestDiscount = discount;
-          bestAmount = amount;
-        }
-      }
-
-      if (bestDiscount) {
-        const discount = bestDiscount;
-        const sameDiscount = previousDiscountId === String(discount._id);
-
-        if (!sameDiscount) {
-          const usageUpdate = await Discount.updateOne(
-            {
-              _id: discount._id,
-              active: true,
-              startsAt: { $lte: new Date() },
-              expiresAt: { $gt: new Date() },
-              $or: [
-                { usageLimit: null },
-                { $expr: { $lt: ["$usageCount", "$usageLimit"] } }
-              ]
-            },
-            { $inc: { usageCount: 1 } }
-          );
-
-          if (!usageUpdate.modifiedCount) {
-            return res.status(409).json({
-              success: false,
-              error: "Discount availability changed. Please save the price again."
-            });
-          }
-
-          newlyClaimedDiscountId = discount._id;
-        }
-
-        discountSnapshot = {
-          id: discount._id,
-          name: discount.name,
-          amount: bestAmount,
-          appliedAt: new Date()
-        };
-      }
-      const totalAmount = Math.max(0, shoppingCost + currentOrder.deliveryFee - discountSnapshot.amount);
-
-      if (!Number.isSafeInteger(totalAmount)) {
-        return res.status(400).json({
-          success: false,
-          error: "The calculated order total is invalid.",
-        });
-      }
-
-      const order = await Order.findOneAndUpdate(
-        {
-          _id: currentOrder._id,
+      await session.withTransaction(async () => {
+        // Always read the latest order inside the transaction.
+        const currentOrder = await Order.findOne({
+          _id: req.params.id,
           status: "SHOPPING",
           paymentStatus: "UNPAID",
           paymentRequestInProgress: { $ne: true },
-          deliveryFee: currentOrder.deliveryFee,
-        },
-        {
-          $set: {
+        }).session(session);
+
+        if (!currentOrder) {
+          const error = new Error(
+            "Shopping cost can only be entered for an unpaid order currently being shopped."
+          );
+          error.code = "ORDER_NOT_ELIGIBLE";
+          throw error;
+        }
+
+        const previousDiscountId = String(currentOrder.discount?.id || "");
+
+        // Automatically select the best eligible active discount.
+        const candidates = await Discount.find({
+          active: true,
+          startsAt: { $lte: new Date() },
+          expiresAt: { $gt: new Date() },
+        }).session(session);
+
+        let bestDiscount = null;
+        let bestAmount = 0;
+
+        for (const discount of candidates) {
+          const sameDiscount =
+            previousDiscountId === String(discount._id);
+
+          const eligibilityTarget = sameDiscount
+            ? {
+                ...discount.toObject(),
+                usageCount: Math.max(0, discount.usageCount - 1),
+              }
+            : discount;
+
+          if (
+            discountEligibility(
+              eligibilityTarget,
+              currentOrder.customer,
+              shoppingCost
+            )
+          ) {
+            continue;
+          }
+
+          const amount = calculateDiscount(
+            discount,
             shoppingCost,
-            totalAmount,
-            discount: discountSnapshot,
-            shoppingCostEnteredAt: new Date(),
-            shoppingCostEnteredBy: req.user._id,
+            currentOrder.deliveryFee
+          );
+
+          if (
+            amount > bestAmount ||
+            (amount === bestAmount &&
+              amount > 0 &&
+              String(discount._id) < String(bestDiscount?._id))
+          ) {
+            bestDiscount = discount;
+            bestAmount = amount;
+          }
+        }
+
+        let discountSnapshot = {
+          id: null,
+          name: "",
+          amount: 0,
+          appliedAt: null,
+        };
+
+        const priceSavedAt = new Date();
+
+        if (bestDiscount) {
+          const sameDiscount =
+            previousDiscountId === String(bestDiscount._id);
+
+          // Claim a new discount usage atomically.
+          if (!sameDiscount) {
+            const usageUpdate = await Discount.updateOne(
+              {
+                _id: bestDiscount._id,
+                active: true,
+                startsAt: { $lte: priceSavedAt },
+                expiresAt: { $gt: priceSavedAt },
+                $or: [
+                  { usageLimit: null },
+                  {
+                    $expr: {
+                      $lt: ["$usageCount", "$usageLimit"],
+                    },
+                  },
+                ],
+              },
+              { $inc: { usageCount: 1 } },
+              { session }
+            );
+
+            if (!usageUpdate.modifiedCount) {
+              const error = new Error(
+                "Discount availability changed. Please save the price again."
+              );
+              error.code = "DISCOUNT_UNAVAILABLE";
+              throw error;
+            }
+          }
+
+          discountSnapshot = {
+            id: bestDiscount._id,
+            name: bestDiscount.name,
+            amount: bestAmount,
+            appliedAt: priceSavedAt,
+          };
+        }
+
+        const totalAmount = Math.max(
+          0,
+          shoppingCost +
+            currentOrder.deliveryFee -
+            discountSnapshot.amount
+        );
+
+        if (!Number.isSafeInteger(totalAmount)) {
+          const error = new Error(
+            "The calculated order total is invalid."
+          );
+          error.code = "INVALID_TOTAL";
+          throw error;
+        }
+
+        // Compare-and-update using the order version.
+        // Also supports older documents without a version key.
+        const versionFilter =
+          currentOrder.__v == null
+            ? {
+                $or: [
+                  { __v: 0 },
+                  { __v: { $exists: false } },
+                ],
+              }
+            : { __v: currentOrder.__v };
+
+        order = await Order.findOneAndUpdate(
+          {
+            _id: currentOrder._id,
+            status: "SHOPPING",
+            paymentStatus: "UNPAID",
+            paymentRequestInProgress: { $ne: true },
+            deliveryFee: currentOrder.deliveryFee,
+            ...versionFilter,
           },
+          {
+            $set: {
+              shoppingCost,
+              totalAmount,
+              discount: discountSnapshot,
+              shoppingCostEnteredAt: priceSavedAt,
+              shoppingCostEnteredBy: req.user._id,
+            },
+            $push: {
+              activity: {
+                type: "PRICE_SAVED",
+                label: discountSnapshot.amount
+                  ? `Shopping cost saved with ${discountSnapshot.name} discount`
+                  : "Shopping cost saved",
+                at: priceSavedAt,
+                actor: req.user._id,
+                shoppingCost,
+                deliveryFee: currentOrder.deliveryFee,
+                discount: discountSnapshot.amount,
+                totalAmount,
+              },
+            },
+            $inc: { __v: 1 },
+          },
+          {
+            new: true,
+            runValidators: true,
+            session,
+          }
+        );
+
+        if (!order) {
+          const error = new Error(
+            "The order changed while the shopping cost was being saved. Refresh and try again."
+          );
+          error.code = "ORDER_CHANGED";
+          throw error;
+        }
+
+        // Release the previous discount only after the new order
+        // pricing has been saved successfully. Both operations
+        // remain inside the same transaction.
+        if (
+          previousDiscountId &&
+          previousDiscountId !== String(discountSnapshot.id || "")
+        ) {
+          await Discount.updateOne(
+            {
+              _id: previousDiscountId,
+              usageCount: { $gt: 0 },
+            },
+            { $inc: { usageCount: -1 } },
+            { session }
+          );
+        }
+      });
+
+      // Notify the customer only after the transaction commits.
+      await createNotification({
+        userId: order.customer,
+        title: order.discount?.amount
+          ? "Order cost and discount updated"
+          : "Shopping cost updated",
+        message:
+          `Shopping cost: KES ${order.shoppingCost}; ` +
+          `delivery fee: KES ${order.deliveryFee};` +
+          (order.discount?.amount
+            ? ` discount: KES ${order.discount.amount};`
+            : "") +
+          ` total payable: KES ${order.totalAmount}.`,
+        type: "PRICE_CONFIRMED",
+        orderId: order._id,
+        data: {
+          shoppingCost: order.shoppingCost,
+          deliveryFee: order.deliveryFee,
+          discount: order.discount?.amount || 0,
+          totalAmount: order.totalAmount,
         },
-        { new: true, runValidators: true }
-      );
-
-      if (!order) {
-        if (newlyClaimedDiscountId) await Discount.updateOne({ _id: newlyClaimedDiscountId, usageCount: { $gt: 0 } }, { $inc: { usageCount: -1 } });
-        return res.status(409).json({
-          success: false,
-          error: "The order changed while the shopping cost was being saved. Refresh and try again.",
-        });
-      }
-
-      order.activity.push({ type: "PRICE_SAVED", label: discountSnapshot.amount ? `Shopping cost saved with ${discountSnapshot.name} discount` : "Shopping cost saved", at: new Date(), actor: req.user._id, shoppingCost, deliveryFee: order.deliveryFee, discount: discountSnapshot.amount, totalAmount });
-      await order.save();
-      if (previousDiscountId && previousDiscountId !== String(discountSnapshot.id || "")) await Discount.updateOne({ _id: previousDiscountId, usageCount: { $gt: 0 } }, { $inc: { usageCount: -1 } });
-
-      await createNotification({ userId: order.customer, title: discountSnapshot.amount ? "Order cost and discount updated" : "Shopping cost updated", message: `Shopping cost: KES ${shoppingCost}; delivery fee: KES ${order.deliveryFee};${discountSnapshot.amount ? ` discount: KES ${discountSnapshot.amount};` : ""} total payable: KES ${totalAmount}.`, type: "PRICE_CONFIRMED", orderId: order._id, data: { shoppingCost, deliveryFee: order.deliveryFee, discount: discountSnapshot.amount, totalAmount } }).then(() => Order.updateOne({ _id: order._id }, { $push: { activity: { type: "CUSTOMER_NOTIFIED", label: "Customer notified about order pricing", at: new Date(), actor: req.user._id } } })).catch(error => console.error("Shopping cost notification failed:", error.message));
+      }).then(() =>
+        Order.updateOne(
+          { _id: order._id },
+          {
+            $push: {
+              activity: {
+                type: "CUSTOMER_NOTIFIED",
+                label: "Customer notified about order pricing",
+                at: new Date(),
+                actor: req.user._id,
+              },
+            },
+          }
+        )
+      ).catch((error) => {
+        console.error(
+          "Shopping cost notification failed:",
+          error.message
+        );
+      });
 
       return res.json({
         success: true,
@@ -187,10 +322,34 @@ router.patch(
     } catch (error) {
       console.error("Shopping cost update error:", error);
 
+      if (
+        [
+          "ORDER_NOT_ELIGIBLE",
+          "ORDER_CHANGED",
+          "DISCOUNT_UNAVAILABLE",
+        ].includes(error.code)
+      ) {
+        return res.status(409).json({
+          success: false,
+          error: error.message,
+        });
+      }
+
+      if (error.code === "INVALID_TOTAL") {
+        return res.status(400).json({
+          success: false,
+          error: error.message,
+        });
+      }
+
       return res.status(500).json({
         success: false,
         error: "Failed to update shopping cost.",
       });
+    } finally {
+      if (session) {
+        await session.endSession();
+      }
     }
   }
 );
